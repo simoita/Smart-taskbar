@@ -255,6 +255,20 @@ public sealed class DockItemViewModel : ObservableObject
             Icon = group.Icon;
     }
 
+    /// <summary>
+    /// Re-reads the state that depends on <see cref="Group"/> without replacing
+    /// the group instance: an Alt+Tab changes only which app is active.
+    /// </summary>
+    public void RaiseActiveChanged()
+    {
+        OnPropertyChanged(nameof(IsActive));
+        OnPropertyChanged(nameof(IsMinimized));
+        OnPropertyChanged(nameof(StateOpacity));
+        OnPropertyChanged(nameof(OpenIndicatorVisibility));
+        OnPropertyChanged(nameof(MinimizedIndicatorVisibility));
+        OnPropertyChanged(nameof(StateDescription));
+    }
+
     public void RefreshPresentation()
     {
         OnPropertyChanged(nameof(StateOpacity));

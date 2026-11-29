@@ -136,6 +136,7 @@
                                         Height="{Binding DataContext.ItemSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         Margin="{Binding DataContext.ItemMargin, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                         Click="OnItemClick" MouseRightButtonUp="OnItemRightClick"
+                                        PreviewMouseDown="OnItemMiddleDown"
                                         MouseEnter="OnDockItemEnter" MouseLeave="OnDockItemLeave"
                                         AllowDrop="True"
                                         PreviewMouseLeftButtonDown="OnItemDragStart"

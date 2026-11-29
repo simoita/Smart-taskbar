@@ -71,6 +71,11 @@ internal static class IconExtractor
     private static extern uint ExtractIconEx(
         string file, int iconIndex, IntPtr[]? large, IntPtr[]? small, uint count);
 
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHDefExtractIcon(
+        string pszIconFile, int iIndex, uint uFlags,
+        out IntPtr phiconLarge, out IntPtr phiconSmall, uint nIconSize);
+
     private const uint SHGFI_ICON = 0x000000100;
     private const uint SHGFI_LARGEICON = 0x000000000;
 
@@ -130,6 +135,28 @@ internal static class IconExtractor
 
         try
         {
+            // ExtractIconEx only returns the 32 px frame. Asking the shell for
+            // a 256 px frame is what keeps an installer icon sharp in the bar
+            // instead of a 32 px bitmap stretched to 36–48 px.
+            uint packed = 256 | (16 << 16);
+            if (SHDefExtractIcon(file, index, 0, out IntPtr largeIcon, out IntPtr smallIcon, packed) == 0 &&
+                largeIcon != IntPtr.Zero)
+            {
+                try
+                {
+                    BitmapSource bitmap = Imaging.CreateBitmapSourceFromHIcon(
+                        largeIcon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                    bitmap.Freeze();
+                    return bitmap;
+                }
+                finally
+                {
+                    NativeMethods.DestroyIcon(largeIcon);
+                    if (smallIcon != IntPtr.Zero)
+                        NativeMethods.DestroyIcon(smallIcon);
+                }
+            }
+
             var large = new IntPtr[1];
             if (ExtractIconEx(file, index, large, null, 1) == 0 || large[0] == IntPtr.Zero)
                 return null;
@@ -154,6 +181,12 @@ internal static class IconExtractor
 
     public static ImageSource? FromWindow(IntPtr hwnd, string? fallbackPath)
     {
+        // The window icon is usually the 32 px small variant; the shell image
+        // of the executable is 128 px. Prefer the sharper source and keep the
+        // window icon only when it is already high resolution (Store apps and
+        // PWAs can have a window-specific icon).
+        ImageSource? fromExecutable = FromPath(fallbackPath);
+
         try
         {
             IntPtr hIcon = NativeMethods.SendMessage(hwnd, NativeMethods.WM_GETICON, (IntPtr)NativeMethods.ICON_BIG, IntPtr.Zero);
@@ -164,7 +197,8 @@ internal static class IconExtractor
                 ImageSource source = Imaging.CreateBitmapSourceFromHIcon(
                     hIcon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
                 source.Freeze();
-                return source;
+                if (source.Width >= 48 || fromExecutable is null)
+                    return source;
             }
         }
         catch
@@ -172,7 +206,7 @@ internal static class IconExtractor
             // Fall back to the executable icon.
         }
 
-        return FromPath(fallbackPath);
+        return fromExecutable;
     }
 
     private static ImageSource? LoadShellImage(string path)
@@ -186,7 +220,7 @@ internal static class IconExtractor
                 if (item is not IShellItemImageFactory factory)
                     return null;
 
-                var size = new SIZE { cx = 64, cy = 64 };
+                var size = new SIZE { cx = 128, cy = 128 };
                 int hr = factory.GetImage(size, SIIGBF.IconOnly | SIIGBF.BiggerSizeOk, out IntPtr hBitmap);
                 if (hr != 0 || hBitmap == IntPtr.Zero)
                     return null;

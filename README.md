@@ -4,6 +4,8 @@ Dock e pannello di personalizzazione per Windows, scritto in WPF su .NET 8. Nebu
 
 L'obiettivo di questa revisione è la sicurezza d'uso quotidiano: anche terminando Nebula forzatamente, le finestre raggruppate e la taskbar di Windows devono tornare disponibili senza rilanciare nulla.
 
+**Novità 1.12.0:** le **icone delle app sono più nitide** anche su schermi ad alta densità: Nebula chiede al sistema l'immagine a 128 px invece di ingrandire quella da 32 px, e per le finestre aperte preferisce l'icona dell'eseguibile quando quella della finestra è a bassa risoluzione. Lo **sfondo della barra è più definito** (512 px con sfocatura precalcolata) e si **aggiorna quando Windows cambia wallpaper**, anche con presentazione o temi. La barra **lavora meno**: cambiando finestra con Alt+Tab non ricostruisce più icone e tooltip, e quando è ferma e visibile controlla lo stato una volta al secondo invece di due. In più il **clic centrale** su un'icona apre una seconda finestra dell'app, come sulla taskbar di Windows.
+
 **Novità 1.11.1:** le schede delle finestre non hanno più elementi fuori dalla loro sagoma: l'accento della scheda attiva e la sottolineatura sono ritagliati dalla pillola arrotondata e restano dentro i bordi, anche con gli stili Minimal, Neon e Liquid.
 
 **Novità 1.11.0:** la barra ora si comporta come la taskbar di Windows: **un unico colore pieno del tema, senza bordo, linee accentate, bagliori o grana**. Si riconosce dallo sfondo per il riempimento, non per una cornice, e resta netta su qualsiasi wallpaper. La finitura predefinita diventa **Monocolore piatto**; chi aveva il profilo in Vetro passa una volta a quella piena, e in **Studio → Stile → Finitura della barra** può comunque risegliere Vetro o Contorno.

@@ -59,6 +59,7 @@ public sealed class DockViewModel : ObservableObject
         Settings.PropertyChanged += OnSettingsChanged;
         Theme.Changed += RefreshTheme;
         Tracker.Updated += RefreshItems;
+        Tracker.ActiveChanged += RefreshActiveState;
 
         RefreshTheme();
         UpdateClock();
@@ -358,6 +359,13 @@ public sealed class DockViewModel : ObservableObject
             item.SetVisualIconSize(icon);
     }
 
+    /// <summary>Re-reads the wallpaper after Windows changed it.</summary>
+    public void RefreshBackdrop()
+    {
+        if (_lastAspect > 0.1)
+            Backdrop = BackdropFactory.Get(_lastAspect);
+    }
+
     public void SetDockSize(double width, double height)
     {
         if (width < 2 || height < 2)
@@ -385,7 +393,12 @@ public sealed class DockViewModel : ObservableObject
             ? char.ToUpper(date[0], Culture) + date[1..]
             : date;
 
-        UpdateTaskbarWidgetValues();
+        // Wake every widget only when the text they show can actually change.
+        // Without seconds the clock changes once a minute, so the 2 s sensor
+        // tick keeps it current; refreshing all widgets every second was pure
+        // property churn on the UI thread.
+        if (Settings.ShowSeconds && TaskbarWidgetItems.Any(widget => widget.IsClock))
+            UpdateTaskbarWidgetValues();
     }
 
     public void RefreshTaskbarWidgets()
@@ -479,6 +492,16 @@ public sealed class DockViewModel : ObservableObject
     {
         foreach (TaskbarWidgetViewModel widget in TaskbarWidgetItems)
             widget.Apply(this);
+    }
+
+    /// <summary>
+    /// Moves the active highlight after an Alt+Tab. The tracker already knows
+    /// that only the foreground changed, so this must not rebuild the list.
+    /// </summary>
+    private void RefreshActiveState()
+    {
+        foreach (DockItemViewModel item in Items)
+            item.RaiseActiveChanged();
     }
 
     public void RefreshItems()

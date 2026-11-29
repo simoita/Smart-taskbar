@@ -20,6 +20,7 @@ public partial class DockWindow : Window
     private const double ShadowTop = 22;
     private const double ShadowBottom = 26;
     private const int WmDisplayChange = 0x007E;
+    private const int WmSettingChange = 0x001A;
 
     /// <summary>
     /// La taskbar a tutta larghezza appoggia sul bordo basso del monitor: parte
@@ -128,6 +129,7 @@ public partial class DockWindow : Window
         {
             _backdropTimer.Stop();
             UpdateBackdrop();
+            _vm.RefreshBackdrop();
         };
 
         // A short rest on the icon opens the previews; moving away gives the
@@ -224,6 +226,14 @@ public partial class DockWindow : Window
             // A monitor was attached, removed or reconfigured. Rebuild the
             // geometry before the next guard tick works with stale bounds.
             Dispatcher.InvokeAsync(OnDisplayChanged, DispatcherPriority.Background);
+        }
+
+        if (msg == WmSettingChange)
+        {
+            // Wallpaper, accent or theme metrics changed. Debounce the burst of
+            // messages and re-read the desktop image once it has settled.
+            _backdropTimer.Stop();
+            _backdropTimer.Start();
         }
 
         return IntPtr.Zero;
@@ -953,6 +963,15 @@ public partial class DockWindow : Window
             return;
 
         _tick++;
+
+        // A visible bar without auto-hide has nothing time-critical to watch:
+        // 1 Hz is enough for the AppBar guard and the fullscreen check, and it
+        // halves the wake-ups of an idle session. Auto-hide needs 500 ms so the
+        // reveal still feels immediate.
+        int wantedInterval = _vm.Settings.AutoHideDock || _hidden ? 500 : 1000;
+        if (Math.Abs(_watchTimer.Interval.TotalMilliseconds - wantedInterval) > 1)
+            _watchTimer.Interval = TimeSpan.FromMilliseconds(wantedInterval);
+
         UpdateMonitorFollow();
 
         // A click on any window of the topmost band can push the docked island
@@ -962,7 +981,7 @@ public partial class DockWindow : Window
 
         bool fullscreen = false;
 
-        if (_vm.Settings.HideInFullscreen && (_tick % 4 == 0 || _hidden))
+        if (_vm.Settings.HideInFullscreen && (_tick % 2 == 0 || _hidden))
         {
             try
             {
@@ -1869,6 +1888,30 @@ public partial class DockWindow : Window
 
         if (!string.IsNullOrWhiteSpace(item.LaunchPath))
             Launch(item.LaunchPath, MonitorIndex);
+    }
+
+    /// <summary>
+    /// Clic centrale: apre una seconda finestra dell'app, come sulla taskbar di
+    /// Windows. È lo stesso gesto che LumaBar espone dal 1.2.27.
+    /// </summary>
+    private void OnItemMiddleDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Middle ||
+            sender is not FrameworkElement { DataContext: DockItemViewModel item } ||
+            string.IsNullOrWhiteSpace(item.LaunchPath))
+            return;
+
+        e.Handled = true;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(item.LaunchPath) { UseShellExecute = true });
+            App.Instance?.RecordRecent(item.LaunchPath);
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"Middle-click launch failed for '{item.LaunchPath}': {ex.Message}");
+        }
     }
 
     /// <summary>

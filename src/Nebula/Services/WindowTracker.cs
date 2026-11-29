@@ -80,6 +80,12 @@ public sealed class WindowTracker
 
     public event Action? Updated;
 
+    /// <summary>
+    /// The window set did not change, only which app owns the foreground. The
+    /// dock uses it to move the active highlight without rebuilding its items.
+    /// </summary>
+    public event Action? ActiveChanged;
+
     public void Refresh()
     {
         if (_disposed)
@@ -154,7 +160,6 @@ public sealed class WindowTracker
         // work this poll can do: it re-renders every icon and tooltip. Compare
         // a cheap signature first and stay idle when nothing changed.
         var signature = new StringBuilder(visible.Count * 48 + 16);
-        signature.Append(foreground.ToInt64()).Append('|');
         foreach (var window in visible)
         {
             signature.Append(window.Exe).Append('\u001f')
@@ -164,8 +169,27 @@ public sealed class WindowTracker
         }
 
         string current = signature.ToString();
-        if (string.Equals(current, _signature, StringComparison.Ordinal))
+        if (string.Equals(current, _signature, StringComparison.Ordinal) && _groups.Count > 0)
+        {
+            // Same windows, different foreground: every Alt+Tab used to fall
+            // through to a full rebuild, icons included, just to move the
+            // "active" highlight. Update the flag and stop.
+            bool activeChanged = false;
+            foreach (AppGroup group in _groups)
+            {
+                bool active = group.Windows.Any(window => window.Handle == foreground);
+                if (group.IsActive == active)
+                    continue;
+
+                group.IsActive = active;
+                activeChanged = true;
+            }
+
+            if (activeChanged)
+                ActiveChanged?.Invoke();
+
             return;
+        }
 
         _signature = current;
 
