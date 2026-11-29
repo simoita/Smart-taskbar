@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shell;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using Nebula.Interop;
@@ -17,8 +18,15 @@ namespace Nebula.Views;
 
 public partial class DockWindow : Window
 {
-    private const double ShadowTop = 22;
-    private const double ShadowBottom = 26;
+    private const double DefaultShadowTop = 22;
+    private const double DefaultShadowBottom = 26;
+    private const double DefaultSideMargin = 26;
+
+    // The acrylic mode turns the window into a square, non-layered surface: it
+    // has no transparent shadow margin and no rounded shell, because DWM clips
+    // the window itself.
+    private readonly bool _systemMaterial;
+    private bool _acrylicApplied;
     private const int WmDisplayChange = 0x007E;
     private const int WmSettingChange = 0x001A;
 
@@ -35,6 +43,10 @@ public partial class DockWindow : Window
         _vm.Settings.EdgeMargin <= 0.5;
 
     /// <summary>Trasparenza sotto la barra: zero quando tocca il bordo dello schermo.</summary>
+    private double ShadowTop => _systemMaterial ? 0 : DefaultShadowTop;
+    private double ShadowBottom => _systemMaterial ? 0 : DefaultShadowBottom;
+    private double SideMargin => _systemMaterial ? 0 : DefaultSideMargin;
+
     private double BottomPad => FlushTaskbar ? 0 : ShadowBottom;
 
     private readonly DockViewModel _vm;
@@ -82,9 +94,26 @@ public partial class DockWindow : Window
         _vm = vm;
         _store = store;
         _forcedMonitor = monitor;
+        _systemMaterial = vm.Settings.DockSystemMaterial &&
+                          vm.Settings.TaskbarFullWidth &&
+                          SystemMaterial.IsSupported;
 
         InitializeComponent();
         DataContext = vm;
+
+        if (_systemMaterial)
+        {
+            AllowsTransparency = false;
+            Background = Brushes.Transparent;
+            WindowChrome.SetWindowChrome(this, new WindowChrome
+            {
+                CaptionHeight = 0,
+                ResizeBorderThickness = new Thickness(0),
+                GlassFrameThickness = new Thickness(-1),
+                CornerRadius = new CornerRadius(0),
+                UseAeroCaptionButtons = false
+            });
+        }
 
         // Fullscreen, AppBar and auto-hide checks do not need a 6.7 Hz UI
         // timer while the dock is idle. 500 ms still hides promptly on a
@@ -204,6 +233,18 @@ public partial class DockWindow : Window
             _hwndSource = HwndSource.FromHwnd(handle);
             _hwndSource?.AddHook(WndProc);
             _taskbarCreatedMessage = NativeMethods.RegisterWindowMessage("TaskbarCreated");
+
+            if (_systemMaterial)
+            {
+                _acrylicApplied = SystemMaterial.Apply(this);
+                if (!_acrylicApplied)
+                {
+                    // Never leave a transparent window on screen: an opaque
+                    // theme fill is the safe fallback.
+                    Background = Application.Current.Resources["C.Bg"] as Brush ?? Brushes.Black;
+                    Log.Write("Acrylic material unavailable; using the solid theme fill.");
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -317,7 +358,7 @@ public partial class DockWindow : Window
 
         // The window keeps 26 px of transparent shadow on each side; the shell
         // itself must still reach the requested edge margin.
-        const double horizontalShadow = 52;
+        double horizontalShadow = SideMargin * 2;
         double maxWidth = Math.Max(360, work.Width + horizontalShadow);
         double maxHeight = Math.Max(140, work.Height - Math.Max(0, _vm.Settings.EdgeMargin) * 2);
         if (Math.Abs(MaxWidth - maxWidth) > 0.5)
@@ -383,7 +424,7 @@ public partial class DockWindow : Window
         else if (Math.Abs(Root.Margin.Left - 26) > 0.5 ||
                  Math.Abs(Root.Margin.Bottom - BottomPad) > 0.5)
         {
-            Root.Margin = new Thickness(26, ShadowTop, 26, BottomPad);
+            Root.Margin = new Thickness(SideMargin, ShadowTop, SideMargin, BottomPad);
         }
 
         Left = work.Left + (work.Width - ActualWidth) / 2;
@@ -860,6 +901,20 @@ public partial class DockWindow : Window
     /// </summary>
     private Border CreateZonePill(FrameworkElement content)
     {
+        if (_systemMaterial && _acrylicApplied)
+        {
+            var acrylicPill = new Border
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                CornerRadius = new CornerRadius(0),
+                Padding = new Thickness(_vm.ShellInset, 2, _vm.ShellInset, 2),
+                BorderThickness = new Thickness(0),
+                Child = content
+            };
+            acrylicPill.SetResourceReference(BackgroundProperty, "C.SystemMaterial");
+            return acrylicPill;
+        }
+
         var pill = new Border
         {
             VerticalAlignment = VerticalAlignment.Center,
@@ -888,6 +943,20 @@ public partial class DockWindow : Window
     {
         if (Shell is null || ShellChrome is null)
             return;
+
+        if (_systemMaterial && _acrylicApplied)
+        {
+            // The acrylic is the surface: the wallpaper crop, tint, glow and
+            // bevel would paint over it. Separate zone pills carry the fill
+            // themselves, so the shell stays out of the way.
+            ShellChrome.Visibility = Visibility.Collapsed;
+            if (_vm.Settings.DockZonesSeparate)
+                Shell.Background = Brushes.Transparent;
+            else
+                Shell.SetResourceReference(BackgroundProperty, "C.SystemMaterial");
+            Shell.BorderThickness = new Thickness(0);
+            return;
+        }
 
         bool separate = _vm.Settings.DockZonesSeparate;
         ShellChrome.Visibility = separate ? Visibility.Collapsed : Visibility.Visible;
@@ -954,8 +1023,16 @@ public partial class DockWindow : Window
             : work.Bottom + 40;
     }
 
-    private void UpdateBackdrop() =>
-        _vm.SetDockSize(Math.Max(1, ActualWidth - 52), Math.Max(1, ActualHeight - ShadowTop - BottomPad));
+    private void UpdateBackdrop()
+    {
+        // The acrylic bar has no wallpaper crop behind it.
+        if (_systemMaterial)
+            return;
+
+        _vm.SetDockSize(
+            Math.Max(1, ActualWidth - SideMargin * 2),
+            Math.Max(1, ActualHeight - ShadowTop - BottomPad));
+    }
 
     private void OnWatchTick(object? sender, EventArgs e)
     {

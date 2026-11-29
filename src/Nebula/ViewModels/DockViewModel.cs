@@ -231,6 +231,11 @@ public sealed class DockViewModel : ObservableObject
     {
         get
         {
+            // The acrylic bar is clipped by the window itself: a rounded shell
+            // inside a square window would show the backdrop at the corners.
+            if (Settings.DockSystemMaterial && Settings.TaskbarFullWidth && SystemMaterial.IsSupported)
+                return 0;
+
             double radius = Math.Min(
                 Settings.CornerRadius * Theme.Preset.RadiusBias + 8,
                 Settings.DockHeight / 2 + 4);

@@ -648,6 +648,14 @@ public partial class App : Application
                     dock.ApplySettings();
                 break;
 
+            case nameof(AppSettings.DockSystemMaterial):
+            case nameof(AppSettings.TaskbarFullWidth):
+                // The acrylic material needs a non-layered window, which can
+                // only be chosen before the window is shown.
+                if (Settings.DockSystemMaterial)
+                    RecreateDockWindows();
+                break;
+
             case nameof(AppSettings.LaunchAtStartup):
                 StartupManager.Apply(Settings.LaunchAtStartup);
                 break;
@@ -1554,6 +1562,52 @@ public partial class App : Application
         _widgets?.Close();
         foreach (DockWindow dock in AllDocks)
             dock.HideForTaskbarRestore();
+    }
+
+    /// <summary>
+    /// Recreates every bar so the dock window can switch between the layered
+    /// theme surface and the non-layered acrylic one. The AppBar reservation
+    /// is released and taken again; if the new window cannot be created the
+    /// Windows taskbar is restored instead of leaving the desktop without one.
+    /// </summary>
+    private void RecreateDockWindows()
+    {
+        if (_dockWindow is null)
+            return;
+
+        try
+        {
+            foreach (DockWindow extra in _extraDocks.Values.ToList())
+                extra.Close();
+            _extraDocks.Clear();
+
+            DockWindow previous = _dockWindow;
+            _dockWindow = null;
+            previous.Close();
+
+            _dockWindow = new DockWindow(Dock, _store);
+            if (Settings.ReplaceWindowsTaskbar)
+                _dockWindow.Show();
+            _dockWindow.ApplySettings();
+            SyncDockWindows();
+
+            if (Settings.ShowIsland)
+                RepositionIsland();
+
+            Log.Write($"Dock windows recreated (system material={Settings.DockSystemMaterial}).");
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Dock recreation failed: " + ex);
+            try
+            {
+                Taskbar.Restore();
+            }
+            catch (Exception restoreError)
+            {
+                Log.Write("Taskbar restore after dock recreation failed: " + restoreError.Message);
+            }
+        }
     }
 
     /// <summary>

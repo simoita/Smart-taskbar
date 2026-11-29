@@ -1115,6 +1115,20 @@
                                                                   IsChecked="{Binding Settings.TaskbarFullWidth, Mode=TwoWay}" />
                                                     </Grid>
                                                 </Border>
+                                                <Border Style="{StaticResource Row}" BorderThickness="0" Padding="0" Margin="0">
+                                                    <Grid>
+                                                        <StackPanel MaxWidth="520">
+                                                            <TextBlock Text="Materiale di sistema (sperimentale)" FontSize="13"
+                                                                       Foreground="{DynamicResource C.Text}" />
+                                                            <TextBlock Text="Su Windows 11 usa l'acrilico di Windows dietro la barra a tutta larghezza, con la barra squadrata come il bordo dello schermo. Se non convince, disattivalo: torna il materiale del tema."
+                                                                       Style="{StaticResource T.Caption}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                        <CheckBox Style="{StaticResource Switch}"
+                                                                  HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                  AutomationProperties.Name="Materiale di sistema sperimentale"
+                                                                  IsChecked="{Binding Settings.DockSystemMaterial, Mode=TwoWay}" />
+                                                    </Grid>
+                                                </Border>
                                             </StackPanel>
                                         </Border>
 

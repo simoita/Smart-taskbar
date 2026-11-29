@@ -60,6 +60,7 @@ public sealed class AppSettings : ObservableObject
     private bool _monitorFollowCursor;
     private bool _taskbarAllMonitors;
     private string _dockFinish = "flat";
+    private bool _dockSystemMaterial;
     private bool _panelsFollowDock = true;
     private bool _compactMode;
     private bool _enableTabs = true;
@@ -693,6 +694,16 @@ public sealed class AppSettings : ObservableObject
     {
         get => _customIconStyles;
         set => SetProperty(ref _customIconStyles, value);
+    }
+
+    /// <summary>
+    /// Windows 11 acrylic behind the full-width bar (experimental). It needs a
+    /// non-layered window, so changing it recreates the bar.
+    /// </summary>
+    public bool DockSystemMaterial
+    {
+        get => _dockSystemMaterial;
+        set => SetProperty(ref _dockSystemMaterial, value);
     }
 
     /// <summary>Simple monochrome finishes: glass, flat or outline.</summary>

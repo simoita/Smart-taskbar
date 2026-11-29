@@ -253,6 +253,11 @@ public sealed class ThemeEngine
             ? ColorUtil.Mix(glassBottom, Colors.White, 0.55)
             : glassBottom;
         r["C.DockShell"] = Solid(ColorUtil.WithAlpha(dockShell, (byte)(p.IsLight ? 238 : 232)));
+        // Acrylic mode: the DWM blur is tinted by this translucent fill, so the
+        // bar keeps the theme colour without hiding the material behind it.
+        r["C.SystemMaterial"] = Solid(ColorUtil.WithAlpha(
+            ColorUtil.Mix(dockShell, p.IsLight ? Colors.White : Colors.Black, p.IsLight ? 0.10 : 0.16),
+            (byte)(p.IsLight ? 170 : 150)));
         // The bevel is a whisper: enough to read the top light and the bottom
         // depth, not enough to look like a second border.
         r["C.DockHighlight"] = Solid(p.IsLight
