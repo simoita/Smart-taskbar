@@ -136,7 +136,7 @@ public partial class DockWindow : Window
         // pointer time to reach the flyout before it disappears.
         _previewShowTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromMilliseconds(380)
+            Interval = TimeSpan.FromMilliseconds(300)
         };
         _previewShowTimer.Tick += (_, _) =>
         {
@@ -1698,7 +1698,9 @@ public partial class DockWindow : Window
             try
             {
                 IntPtr handle = item.Handle;
-                var image = await Task.Run(() => WindowThumbnail.Capture(handle, 170, 102));
+                // Twice the card size: at 150–200 % DPI the old 170 px grab
+                // was upscaled and looked blurred inside the preview.
+                var image = await Task.Run(() => WindowThumbnail.Capture(handle, 340, 204));
                 if (!ReferenceEquals(_preview, preview))
                     return;
 

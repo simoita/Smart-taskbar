@@ -12,6 +12,10 @@ public static class TitleBarTheme
 {
     private const int DwmwaUseImmersiveDarkMode = 20;
     private const int DwmwaUseImmersiveDarkModeBefore20H1 = 19;
+    private const int DwmwaWindowCornerPreference = 33;
+    private const int DwmwaBorderColor = 34;
+    private const int DwmwcpRound = 2;
+    private const int DwmColorNone = unchecked((int)0xFFFFFFFE);
 
     public static void Apply(Window window)
     {
@@ -42,6 +46,18 @@ public static class TitleBarTheme
                 NativeMethods.DwmSetWindowAttribute(
                     handle, DwmwaUseImmersiveDarkModeBefore20H1, ref enabled, sizeof(int));
             }
+
+            // Windows 11 rounds the native frame and can paint its own 1 px
+            // border around a borderless window: that line sat outside the
+            // Nebula card as a second, unwanted outline. Both calls fail
+            // harmlessly on Windows 10.
+            int corner = DwmwcpRound;
+            NativeMethods.DwmSetWindowAttribute(
+                handle, DwmwaWindowCornerPreference, ref corner, sizeof(int));
+
+            int noBorder = DwmColorNone;
+            NativeMethods.DwmSetWindowAttribute(
+                handle, DwmwaBorderColor, ref noBorder, sizeof(int));
         }
         catch
         {

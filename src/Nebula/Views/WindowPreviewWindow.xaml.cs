@@ -41,6 +41,9 @@ public partial class WindowPreviewWindow : Window
     private readonly Action<IntPtr> _activate;
     private readonly Func<bool> _anchorHovered;
     private readonly DispatcherTimer _leaveTimer;
+    private readonly DispatcherTimer _liveTimer;
+    private readonly IReadOnlyList<WindowPreviewItem> _items;
+    private int _liveBusy;
 
     public WindowPreviewWindow(
         IReadOnlyList<WindowPreviewItem> items,
@@ -51,6 +54,7 @@ public partial class WindowPreviewWindow : Window
 
         _activate = activate;
         _anchorHovered = anchorHovered;
+        _items = items;
         CardList.ItemsSource = items;
 
         // Explicit size: SizeToContent measures the flyout before the captured
@@ -68,6 +72,17 @@ public partial class WindowPreviewWindow : Window
             if (!IsMouseOver && !_anchorHovered())
                 Close();
         };
+
+        // The pictures used to be a single snapshot taken when the flyout
+        // opened. Refresh them while it stays open so a playing video or a
+        // document being edited is actually visible, like on the taskbar.
+        _liveTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(500)
+        };
+        _liveTimer.Tick += OnLiveTick;
+        Loaded += (_, _) => _liveTimer.Start();
+        Closed += (_, _) => _liveTimer.Stop();
 
         MouseEnter += (_, _) => _leaveTimer.Stop();
         MouseLeave += (_, _) => _leaveTimer.Start();
@@ -114,6 +129,73 @@ public partial class WindowPreviewWindow : Window
 
         Left = left;
         Top = top;
+    }
+
+    private void OnLiveTick(object? sender, EventArgs e)
+    {
+        if (!IsVisible || _items.Count == 0)
+        {
+            _liveTimer.Stop();
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _liveBusy, 1) != 0)
+            return;
+
+        var handles = _items
+            .Where(item => item.Handle != IntPtr.Zero && !NativeMethods.IsIconic(item.Handle))
+            .Select(item => (item.Handle, Item: item))
+            .ToList();
+
+        if (handles.Count == 0)
+        {
+            Interlocked.Exchange(ref _liveBusy, 0);
+            return;
+        }
+
+        _ = RefreshLiveAsync(handles);
+    }
+
+    /// <summary>
+    /// Captures every visible window off the UI thread and swaps the pictures
+    /// in when they arrive. A slow or protected window only misses a frame.
+    /// </summary>
+    private async Task RefreshLiveAsync(List<(IntPtr Handle, WindowPreviewItem Item)> handles)
+    {
+        try
+        {
+            var updates = await Task.Run(() =>
+            {
+                var result = new List<(WindowPreviewItem Item, ImageSource? Image)>();
+                foreach (var pair in handles)
+                {
+                    try
+                    {
+                        result.Add((pair.Item,
+                            WindowThumbnail.Capture(pair.Handle, 340, 204, allowScreenFallback: false)));
+                    }
+                    catch
+                    {
+                        // The window may have closed mid-capture.
+                    }
+                }
+
+                return result;
+            });
+
+            if (!IsVisible)
+                return;
+
+            foreach (var update in updates)
+            {
+                if (update.Image is not null)
+                    update.Item.Thumbnail = update.Image;
+            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _liveBusy, 0);
+        }
     }
 
     private void OnItemClick(object sender, MouseButtonEventArgs e)

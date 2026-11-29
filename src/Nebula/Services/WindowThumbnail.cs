@@ -16,7 +16,7 @@ namespace Nebula.Services;
 /// </summary>
 public static class WindowThumbnail
 {
-    public static BitmapSource? Capture(IntPtr hwnd, int maxWidth, int maxHeight)
+    public static BitmapSource? Capture(IntPtr hwnd, int maxWidth, int maxHeight, bool allowScreenFallback = true)
     {
         if (hwnd == IntPtr.Zero || !NativeMethods.IsWindow(hwnd) || NativeMethods.IsIconic(hwnd))
             return null;
@@ -48,6 +48,11 @@ public static class WindowThumbnail
 
             if (!captured || IsBlank(source))
             {
+                // A live refresh must never fall back to a screen grab: the
+                // preview flyout itself would end up inside the picture.
+                if (!allowScreenFallback)
+                    return null;
+
                 using Graphics graphics = Graphics.FromImage(source);
                 graphics.CopyFromScreen(rect.Left, rect.Top, 0, 0,
                     new System.Drawing.Size(width, height), CopyPixelOperation.SourceCopy);
