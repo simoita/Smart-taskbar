@@ -356,3 +356,4 @@ Eseguite sulla build pubblicata in `dist/`:
 - [Schede delle finestre](docs/schede.md)
 - [Ripristino della taskbar](docs/ripristino-taskbar.md)
 - [Taskbar Windows, AppBar e widget](docs/taskbar-windows.md)
+- [Analisi comparativa Nebula ↔ LumaBar](docs/analisi-lumabar.md)
