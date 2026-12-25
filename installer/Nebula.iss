@@ -124,5 +124,10 @@ begin
     Exec(ExpandConstant('{sys}\reg.exe'),
       'delete "HKCU\Software\Microsoft\Windows\CurrentVersion\App Paths\Nebula.exe" /f',
       '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    // L'avvio automatico con privilegi di amministratore usa un'attività
+    // pianificata: va rimossa anche quando la disinstallazione è per-utente.
+    Exec(ExpandConstant('{sys}\schtasks.exe'),
+      '/Delete /TN "NebulaTaskbar" /F',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
 end;

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using Nebula.Models;
+using Nebula.Utilities;
 
 namespace Nebula.Services;
 
@@ -48,7 +49,7 @@ public sealed class ThemeEngine
         MutedColor = ColorUtil.Parse(Preset.Muted);
 
         AccentBrush = Solid(AccentA);
-        AccentGradient = new LinearGradientBrush(AccentA, AccentB, new Point(0, 0), new Point(1, 1));
+        AccentGradient = BuildAccentGradient();
         TintBrush = BuildTint();
         DockStrokeBrush = BuildStroke();
         GlowBrush = BuildGlow();
@@ -58,21 +59,39 @@ public sealed class ThemeEngine
         Changed?.Invoke();
     }
 
+    private Brush BuildAccentGradient()
+    {
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(1, 1)
+        };
+        brush.GradientStops.Add(new GradientStop(AccentA, 0));
+        brush.GradientStops.Add(new GradientStop(ColorUtil.Mix(AccentA, AccentB, 0.55), 0.55));
+        brush.GradientStops.Add(new GradientStop(AccentB, 1));
+        brush.Freeze();
+        return brush;
+    }
+
     private Brush BuildTint()
     {
         double op = Math.Clamp(_settings.GlassOpacity, 0.3, 1.0);
         Color top = ColorUtil.Parse(Preset.GlassTop);
         Color bottom = ColorUtil.Parse(Preset.GlassBottom);
+        Color mid = ColorUtil.Mix(top, bottom, 0.5);
 
-        byte a1 = (byte)(Preset.IsLight ? 108 + 92 * op : 54 + 108 * op);
-        byte a2 = (byte)(Preset.IsLight ? 138 + 82 * op : 94 + 98 * op);
+        byte a0 = (byte)(Preset.IsLight ? 120 + 70 * op : 92 + 96 * op);
+        byte a1 = (byte)(Preset.IsLight ? 150 + 66 * op : 146 + 78 * op);
+        byte a2 = (byte)(Preset.IsLight ? 170 + 68 * op : 188 + 62 * op);
 
         var brush = new LinearGradientBrush
         {
             StartPoint = new Point(0, 0),
-            EndPoint = new Point(0.3, 1)
+            EndPoint = new Point(0.18, 1)
         };
-        brush.GradientStops.Add(new GradientStop(ColorUtil.WithAlpha(top, a1), 0));
+        brush.GradientStops.Add(new GradientStop(
+            ColorUtil.WithAlpha(ColorUtil.Mix(top, Colors.White, Preset.IsLight ? 0.4 : 0.08), a0), 0));
+        brush.GradientStops.Add(new GradientStop(ColorUtil.WithAlpha(mid, a1), 0.48));
         brush.GradientStops.Add(new GradientStop(ColorUtil.WithAlpha(bottom, a2), 1));
         brush.Freeze();
         return brush;
@@ -85,11 +104,11 @@ public sealed class ThemeEngine
         // gets a slate line, a dark one a white-lavender line, and the accent
         // only tints the middle. Modern means present, not painted on.
         Color baseColor = Preset.IsLight
-            ? ColorUtil.Mix(ColorUtil.Parse("#101828"), AccentA, 0.18)
-            : ColorUtil.Mix(ColorUtil.Parse(Preset.Stroke), Colors.White, 0.55);
-        byte strokeStart = (byte)(Preset.IsLight ? 60 : 104);
-        byte strokeMiddle = (byte)(Preset.IsLight ? 38 : 50);
-        byte strokeEnd = (byte)(Preset.IsLight ? 28 : 34);
+            ? ColorUtil.Mix(ColorUtil.Parse("#101828"), AccentA, 0.14)
+            : ColorUtil.Mix(ColorUtil.Parse(Preset.Stroke), Colors.White, 0.42);
+        byte strokeStart = (byte)(Preset.IsLight ? 74 : 118);
+        byte strokeMiddle = (byte)(Preset.IsLight ? 44 : 58);
+        byte strokeEnd = (byte)(Preset.IsLight ? 30 : 38);
         var brush = new LinearGradientBrush
         {
             StartPoint = new Point(0, 0),
@@ -98,8 +117,9 @@ public sealed class ThemeEngine
         // The line stays readable along the whole edge, but it is a hairline:
         // no glowing rim, no saturated outline around the bar and the cards.
         brush.GradientStops.Add(new GradientStop(ColorUtil.WithAlpha(baseColor, strokeStart), 0));
-        brush.GradientStops.Add(new GradientStop(ColorUtil.WithAlpha(AccentA, strokeMiddle), 0.55));
-        brush.GradientStops.Add(new GradientStop(ColorUtil.WithAlpha(baseColor, strokeEnd), 1));
+        brush.GradientStops.Add(new GradientStop(ColorUtil.WithAlpha(AccentA, strokeMiddle), 0.5));
+        brush.GradientStops.Add(new GradientStop(
+            ColorUtil.WithAlpha(ColorUtil.Mix(baseColor, AccentB, 0.35), strokeEnd), 1));
         brush.Freeze();
         return brush;
     }
@@ -111,10 +131,106 @@ public sealed class ThemeEngine
             StartPoint = new Point(0, 0),
             EndPoint = new Point(1, 1)
         };
-        brush.GradientStops.Add(new GradientStop(ColorUtil.WithAlpha(AccentA, (byte)90), 0));
-        brush.GradientStops.Add(new GradientStop(ColorUtil.WithAlpha(AccentB, (byte)42), 1));
+        brush.GradientStops.Add(new GradientStop(ColorUtil.WithAlpha(AccentA, (byte)120), 0));
+        brush.GradientStops.Add(new GradientStop(ColorUtil.WithAlpha(AccentB, (byte)60), 1));
         brush.Freeze();
         return brush;
+    }
+
+    /// <summary>
+    /// Superficie Studio: un unico oggetto satinato, non un riempimento piatto.
+    /// Il gradiente parte dalla tinta alta del tema, passa dal colore medio e
+    /// chiude più scuro con una punta d'accento; resta quasi opaco come una
+    /// taskbar vera, così il testo conserva il contrasto su ogni wallpaper.
+    /// </summary>
+    private Brush BuildStudioShell(ThemePreset p)
+    {
+        Color top = ColorUtil.Parse(p.GlassTop);
+        Color bottom = ColorUtil.Parse(p.GlassBottom);
+        Color topTone = ColorUtil.Mix(top, Colors.White, p.IsLight ? 0.35 : 0.10);
+        Color bottomTone = ColorUtil.Mix(bottom, Colors.Black, p.IsLight ? 0.02 : 0.18);
+        Color mid = ColorUtil.Mix(topTone, bottomTone, 0.55);
+
+        byte aTop = (byte)(p.IsLight ? 248 : 250);
+        byte aMid = (byte)(p.IsLight ? 250 : 252);
+        byte aBottom = (byte)(p.IsLight ? 252 : 255);
+
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(0.12, 1)
+        };
+        brush.GradientStops.Add(new GradientStop(
+            ColorUtil.WithAlpha(ColorUtil.Mix(topTone, AccentA, 0.07), aTop), 0));
+        brush.GradientStops.Add(new GradientStop(ColorUtil.WithAlpha(mid, aMid), 0.42));
+        brush.GradientStops.Add(new GradientStop(
+            ColorUtil.WithAlpha(ColorUtil.Mix(bottomTone, AccentB, 0.05), aBottom), 1));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static Brush BuildGlint(ThemePreset p)
+    {
+        byte alpha = (byte)(p.IsLight ? 200 : 76);
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(1, 0)
+        };
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 0));
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, 255, 255, 255), 0.4));
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(alpha * 0.6), 255, 255, 255), 0.62));
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 1));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static Brush BuildSweep(ThemePreset p)
+    {
+        byte light = (byte)(p.IsLight ? 96 : 28);
+        byte dark = (byte)(p.IsLight ? 12 : 48);
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(1, 1)
+        };
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(light, 255, 255, 255), 0));
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 0.34));
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0, 0, 0), 0.62));
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(dark, 0, 0, 0), 1));
+        brush.Freeze();
+        return brush;
+    }
+
+    private static Brush BuildCardSurface(ThemePreset p, Color bgColor)
+    {
+        if (p.IsLight)
+        {
+            var light = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0),
+                EndPoint = new Point(0.2, 1)
+            };
+            light.GradientStops.Add(new GradientStop(Color.FromArgb(255, 255, 255, 255), 0));
+            light.GradientStops.Add(new GradientStop(
+                ColorUtil.Mix(Colors.White, ColorUtil.Parse(p.GlassBottom), 0.32), 1));
+            light.Freeze();
+            return light;
+        }
+
+        var dark = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(0.2, 1)
+        };
+        dark.GradientStops.Add(new GradientStop(
+            ColorUtil.WithAlpha(ColorUtil.Mix(bgColor, Colors.White, 0.085), 250), 0));
+        dark.GradientStops.Add(new GradientStop(
+            ColorUtil.WithAlpha(ColorUtil.Mix(bgColor, Colors.White, 0.04), 248), 0.45));
+        dark.GradientStops.Add(new GradientStop(
+            ColorUtil.WithAlpha(ColorUtil.Mix(bgColor, Colors.Black, 0.22), 250), 1));
+        dark.Freeze();
+        return dark;
     }
 
     private void ApplyUiResources()
@@ -204,9 +320,10 @@ public sealed class ThemeEngine
             StartPoint = new Point(0, 0),
             EndPoint = new Point(1, 1)
         };
-        bgGradient.GradientStops.Add(new GradientStop(ColorUtil.Mix(bgColor, AccentA, 0.035), 0));
-        bgGradient.GradientStops.Add(new GradientStop(bgColor, 0.55));
-        bgGradient.GradientStops.Add(new GradientStop(ColorUtil.Mix(bgColor, AccentB, 0.05), 1));
+        bgGradient.GradientStops.Add(new GradientStop(ColorUtil.Mix(bgColor, AccentA, 0.07), 0));
+        bgGradient.GradientStops.Add(new GradientStop(bgColor, 0.42));
+        bgGradient.GradientStops.Add(new GradientStop(ColorUtil.Mix(bgColor, AccentB, 0.045), 0.78));
+        bgGradient.GradientStops.Add(new GradientStop(ColorUtil.Darken(bgColor, p.IsLight ? 0.02 : 0.08), 1));
         bgGradient.Freeze();
 
         UiBackground = bgGradient;
@@ -215,7 +332,7 @@ public sealed class ThemeEngine
         r["C.Bg"] = bgGradient;
         r["C.BgColor"] = bgColor;
         r["C.Panel"] = Solid(panelColor);
-        r["C.Card"] = Solid(cardColor);
+        r["C.Card"] = BuildCardSurface(p, bgColor);
         r["C.CardHover"] = Solid(cardHover);
         r["C.Stroke"] = Solid(strokeColor);
         r["C.StrokeSoft"] = Solid(strokeSoft);
@@ -252,7 +369,14 @@ public sealed class ThemeEngine
         Color dockShell = p.IsLight
             ? ColorUtil.Mix(glassBottom, Colors.White, 0.55)
             : glassBottom;
-        r["C.DockShell"] = Solid(ColorUtil.WithAlpha(dockShell, (byte)(p.IsLight ? 238 : 232)));
+        // La barra è un oggetto satinato: gradiente quasi opaco, filo di luce
+        // superiore, grana procedurale e due aloni d'accento. I gradiente e la
+        // texture sono condivisi da dock, Dockbar, schede e pannelli Start così
+        // le superfici parlano la stessa lingua.
+        r["C.DockShell"] = BuildStudioShell(p);
+        r["C.DockGrain"] = TextureFactory.Grain(p.IsLight);
+        r["C.DockGlint"] = BuildGlint(p);
+        r["C.DockSweep"] = BuildSweep(p);
         // Acrylic mode: the DWM blur is tinted by this translucent fill, so the
         // bar keeps the theme colour without hiding the material behind it.
         r["C.SystemMaterial"] = Solid(ColorUtil.WithAlpha(
@@ -261,17 +385,17 @@ public sealed class ThemeEngine
         // The bevel is a whisper: enough to read the top light and the bottom
         // depth, not enough to look like a second border.
         r["C.DockHighlight"] = Solid(p.IsLight
-            ? Color.FromArgb(55, 255, 255, 255)
-            : Color.FromArgb(18, 255, 255, 255));
+            ? Color.FromArgb(72, 255, 255, 255)
+            : Color.FromArgb(26, 255, 255, 255));
         r["C.DockShade"] = Solid(p.IsLight
-            ? Color.FromArgb(26, 15, 23, 42)
-            : Color.FromArgb(48, 0, 0, 0));
+            ? Color.FromArgb(24, 15, 23, 42)
+            : Color.FromArgb(44, 0, 0, 0));
         // The soft StrokeSoft line is white-ish on light presets, so the 1 px
         // separators between Start and the icons vanished there. This one is a
         // real line in both directions.
         r["C.Separator"] = Solid(p.IsLight
-            ? Color.FromArgb(46, 15, 23, 42)
-            : Color.FromArgb(34, 255, 255, 255));
+            ? Color.FromArgb(40, 15, 23, 42)
+            : Color.FromArgb(30, 255, 255, 255));
         r["C.DockGlow"] = GlowBrush;
         r["C.ItemHover"] = ItemHoverBrush;
         r["C.Shadow"] = Solid(Color.FromArgb(120, 0, 0, 0));
@@ -431,14 +555,29 @@ public sealed class ThemeEngine
                 break;
 
             default:
-                cardBg = Solid(ColorUtil.Mix(bgColor, Colors.Black, p.IsLight ? 0.10 : 0.55));
+                // Preset Vetro ridisegnato: lastra con gradiente verticale,
+                // bordo a filo e luce interna, non più un rettangolo piatto.
+                cardBg = p.IsLight
+                    ? new LinearGradientBrush(
+                        Color.FromArgb(255, 255, 255, 255),
+                        ColorUtil.Mix(Colors.White, ColorUtil.Parse(p.GlassBottom), 0.32),
+                        new Point(0, 0), new Point(0.2, 1))
+                    : new LinearGradientBrush(
+                        ColorUtil.WithAlpha(ColorUtil.Mix(bgColor, Colors.White, 0.085), 250),
+                        ColorUtil.WithAlpha(ColorUtil.Mix(bgColor, Colors.Black, 0.22), 250),
+                        new Point(0, 0), new Point(0.2, 1));
                 cardBorder = DockStrokeBrush;
-                innerBg = Solid(cardColor);
+                innerBg = p.IsLight
+                    ? Solid(Color.FromArgb(255, 247, 248, 252))
+                    : Solid(Color.FromArgb(20, 255, 255, 255));
                 innerBorder = Solid(strokeSoft);
                 dim = Solid(Color.FromArgb(158, 7, 8, 16));
-                sheen = Solid(Color.FromArgb(p.IsLight ? (byte)132 : (byte)24, 255, 255, 255));
-                cardRadius = new CornerRadius(22);
-                innerRadius = new CornerRadius(14);
+                sheen = new LinearGradientBrush(
+                    Color.FromArgb(p.IsLight ? (byte)150 : (byte)36, 255, 255, 255),
+                    Color.FromArgb(0, 255, 255, 255),
+                    new Point(0, 0), new Point(0, 1));
+                cardRadius = new CornerRadius(20);
+                innerRadius = new CornerRadius(13);
                 resultRadius = new CornerRadius(11);
                 controlRadius = new CornerRadius(10);
                 cardPadding = new Thickness(20);

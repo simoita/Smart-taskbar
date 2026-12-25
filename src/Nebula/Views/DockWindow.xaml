@@ -4,6 +4,7 @@
         Title="Nebula Dock" SizeToContent="Height"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" ShowActivated="False" Topmost="True"
+        WindowStartupLocation="Manual"
         ResizeMode="NoResize" UseLayoutRounding="True" SnapsToDevicePixels="True"
         FontFamily="Segoe UI Variable Text, Segoe UI">
 
@@ -19,37 +20,48 @@
             <Grid ClipToBounds="False">
                 <Grid x:Name="ShellChrome">
                 <Border CornerRadius="{Binding ShellCornerRadius}" Background="{Binding Backdrop}"
-                        Visibility="{Binding BackdropVisibility}" Opacity="0.55" />
+                        Visibility="{Binding BackdropVisibility}" Opacity="0.42" />
 
                 <Border CornerRadius="{Binding ShellCornerRadius}" Background="{Binding TintBrush}" />
+
+                <!-- Superficie Studio: lavaggio diagonale, due aloni d'accento,
+                     grana fine e filo di luce superiore. Sono livelli separati,
+                     quindi seguono tema e impostazioni senza ricalcolare nulla. -->
+                <Border CornerRadius="{Binding ShellCornerRadius}" IsHitTestVisible="False"
+                        Visibility="{Binding ChromeMaterialVisibility}"
+                        Background="{DynamicResource C.DockSweep}" />
 
                 <Border CornerRadius="{Binding ShellCornerRadius}" IsHitTestVisible="False"
                         Visibility="{Binding ChromeGlowVisibility}">
                     <Border.Background>
-                        <RadialGradientBrush Center="0.14,0.35" GradientOrigin="0.14,0.35"
-                                             RadiusX="0.45" RadiusY="1.25">
+                        <RadialGradientBrush Center="0.12,0.05" GradientOrigin="0.12,0.05"
+                                             RadiusX="0.55" RadiusY="1.7">
                             <GradientStop Color="{DynamicResource C.AccentColor}" Offset="0" />
-                            <GradientStop Color="#008B5CF6" Offset="1" />
+                            <GradientStop Color="#008B7CF6" Offset="1" />
                         </RadialGradientBrush>
                     </Border.Background>
-                    <Border.Opacity>0.3</Border.Opacity>
+                    <Border.Opacity>0.42</Border.Opacity>
                 </Border>
 
                 <Border CornerRadius="{Binding ShellCornerRadius}" IsHitTestVisible="False"
                         Visibility="{Binding ChromeGlowVisibility}">
                     <Border.Background>
-                        <RadialGradientBrush Center="0.88,0.5" GradientOrigin="0.88,0.5"
-                                             RadiusX="0.4" RadiusY="1.2">
+                        <RadialGradientBrush Center="0.9,0.55" GradientOrigin="0.9,0.55"
+                                             RadiusX="0.45" RadiusY="1.5">
                             <GradientStop Color="{DynamicResource C.Accent2Color}" Offset="0" />
                             <GradientStop Color="#0022D3EE" Offset="1" />
                         </RadialGradientBrush>
                     </Border.Background>
-                    <Border.Opacity>0.22</Border.Opacity>
+                    <Border.Opacity>0.26</Border.Opacity>
                 </Border>
 
-                <Border CornerRadius="{Binding ShellCornerRadius}" Background="{StaticResource GrainBrush}"
-                        IsHitTestVisible="False"
+                <Border CornerRadius="{Binding ShellCornerRadius}" Background="{DynamicResource C.DockGrain}"
+                        IsHitTestVisible="False" Opacity="0.85"
                         Visibility="{Binding ChromeGrainVisibility}" />
+
+                <Border CornerRadius="{Binding InnerRadius}" IsHitTestVisible="False"
+                        Visibility="{Binding ChromeMaterialVisibility}"
+                        BorderThickness="0,1,0,0" BorderBrush="{DynamicResource C.DockGlint}" />
 
                 <!-- Bevel: a light line just inside the top stroke and a dark one
                      just above the bottom stroke. Both are rounded, so no line
@@ -65,17 +77,17 @@
                             BorderThickness="0,0,0,1" BorderBrush="{DynamicResource C.DockShade}" />
 
                     <Border CornerRadius="{Binding InnerRadius}" Margin="1" IsHitTestVisible="False"
-                            BorderThickness="0,0,0,1" BorderBrush="{DynamicResource C.AccentGrad}" Opacity="0.16"
+                            BorderThickness="0,0,0,1" BorderBrush="{DynamicResource C.AccentGrad}" Opacity="0.22"
                             Visibility="{Binding ChromeShimmerVisibility}" />
                 </Grid>
 
-                <Border x:Name="LiquidSheen" Width="280" HorizontalAlignment="Left"
+                <Border x:Name="LiquidSheen" Width="320" HorizontalAlignment="Left"
                         CornerRadius="{Binding ShellCornerRadius}"
-                        IsHitTestVisible="False" Opacity="0.16"
+                        IsHitTestVisible="False" Opacity="0.18"
                         Visibility="{Binding ChromeSheenVisibility}">
                     <Border.Background>
                         <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5"
-                                             RadiusX="0.5" RadiusY="1.35">
+                                             RadiusX="0.5" RadiusY="1.5">
                             <GradientStop Color="#66FFFFFF" Offset="0" />
                             <GradientStop Color="#00FFFFFF" Offset="1" />
                         </RadialGradientBrush>
@@ -231,9 +243,9 @@
                                         <Setter TargetName="IconShell" Property="Padding" Value="3" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                        <Setter TargetName="OpenIndicator" Property="Width" Value="20" />
+                                        <Setter TargetName="OpenIndicator" Property="Width" Value="22" />
                                         <Setter TargetName="OpenIndicator" Property="Background"
-                                                Value="{DynamicResource C.Accent}" />
+                                                Value="{DynamicResource C.AccentGrad}" />
                                         <Setter TargetName="ActiveGlow" Property="Opacity" Value="0.9" />
                                     </DataTrigger>
                                 </DataTemplate.Triggers>

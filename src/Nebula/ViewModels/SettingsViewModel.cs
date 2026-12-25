@@ -258,9 +258,10 @@ public sealed class SettingsViewModel : ObservableObject
         new("minimal", "Minimal")
     };
 
-    /// <summary>Bar finishes: glass, or a simple solid monochrome bar.</summary>
+    /// <summary>Bar finishes: the Studio surface plus glass and the simple monochrome ones.</summary>
     public IReadOnlyList<TabStyleOptionViewModel> DockFinishOptions { get; } = new List<TabStyleOptionViewModel>
     {
+        new("studio", "Studio (predefinito)"),
         new("glass", "Vetro (bagliori e riflessi)"),
         new("flat", "Monocolore piatto"),
         new("outline", "Monocolore con bordo")

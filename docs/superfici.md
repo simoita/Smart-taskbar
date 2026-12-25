@@ -24,7 +24,7 @@ In **Studio → Stile → PRESET SUPERFICI** ci sono sei pulsanti: **Vetro**, **
 
 | Preset | Card / interna | Risultato / controllo | Slider | Tipografia |
 | --- | --- | --- | --- | --- |
-| Vetro | 22 / 14 px | 11 / 10 px | 4 px, pomello 17 px | variable, titoli semibold |
+| Vetro | 20 / 13 px | 11 / 10 px | 4 px, pomello 17 px | variable, titoli semibold |
 | Minimal | 10 / 8 px | 6 / 6 px | 3 px, pomello 13 px | Segoe UI, titoli semibold |
 | Neon | 16 / 10 px | 9 / 8 px | 5 px, pomello 18 px | variable, titoli bold |
 | Soft | 26 / 18 px | 22 / 12 px | 5 px, pomello 19 px | variable, titoli semibold |

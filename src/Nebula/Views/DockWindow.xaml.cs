@@ -63,6 +63,9 @@ public partial class DockWindow : Window
     private bool _hiddenForTaskbarRestore;
     private int _tick;
     private bool _revealing;
+    private DispatcherTimer? _revealTimer;
+    private DispatcherTimer? _positionGuard;
+    private int _positionRetries;
     private readonly HashSet<string> _shownItemKeys = new(StringComparer.OrdinalIgnoreCase);
     private int _followMonitor = -1;
     private int _followTicks;
@@ -101,6 +104,16 @@ public partial class DockWindow : Window
         InitializeComponent();
         DataContext = vm;
 
+        // Mai lasciare che Windows scelga la posizione predefinita (spesso al
+        // centro): la barra parte sul bordo dello schermo prima ancora del
+        // primo layout e non può restare sospesa a metà schermo.
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        RefreshScreenGeometry();
+        Left = _workAreaDip.Left;
+        Top = _vm.Settings.DockOnTop
+            ? _workAreaDip.Top
+            : Math.Max(_workAreaDip.Top, _workAreaDip.Bottom - Math.Max(60, _vm.Settings.DockHeight));
+
         if (_systemMaterial)
         {
             AllowsTransparency = false;
@@ -137,6 +150,8 @@ public partial class DockWindow : Window
         {
             CloseWindowPreview();
             _watchTimer.Stop();
+            _revealTimer?.Stop();
+            _positionGuard?.Stop();
             try
             {
                 _hwndSource?.RemoveHook(WndProc);
@@ -182,6 +197,19 @@ public partial class DockWindow : Window
             _previewHideTimer.Stop();
             if (_preview is { IsMouseOver: false } && _previewAnchor?.IsMouseOver != true)
                 CloseWindowPreview();
+        };
+
+        // Rete di sicurezza: dopo il primo frame controlla che la barra stia
+        // davvero sul bordo del monitor e non in una posizione centrale scelta
+        // da Windows o rimasta da un layout interrotto.
+        _positionGuard = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(350)
+        };
+        _positionGuard.Tick += (_, _) =>
+        {
+            _positionGuard?.Stop();
+            VerifyOnEdge(log: true);
         };
     }
 
@@ -282,12 +310,38 @@ public partial class DockWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        ApplyZoneLayout();
-        Reposition();
-        UpdateBackdrop();
-        CenterLiquidSheen(false);
-        Dispatcher.InvokeAsync(UpdateAppBar, DispatcherPriority.Loaded);
-        RevealDock();
+        try
+        {
+            ApplyZoneLayout();
+            Reposition();
+            UpdateBackdrop();
+            CenterLiquidSheen(false);
+            RevealDock();
+            Dispatcher.InvokeAsync(UpdateAppBar, DispatcherPriority.Loaded);
+        }
+        catch (Exception ex)
+        {
+            // Un guasto durante la costruzione della barra non deve lasciare la
+            // finestra invisibile o nella posizione predefinita di Windows.
+            Log.Write("Dock load failed; showing fallback bar: " + ex);
+            _revealing = false;
+            _revealTimer?.Stop();
+            BeginAnimation(TopProperty, null);
+            Root.BeginAnimation(OpacityProperty, null);
+            Root.Opacity = 1;
+            try
+            {
+                UpdateLayout();
+                Left = _workAreaDip.Left + (_workAreaDip.Width - ActualWidth) / 2;
+                Top = VisibleTop();
+                UpdateAppBar();
+            }
+            catch (Exception inner)
+            {
+                Log.Write("Dock fallback placement failed: " + inner.Message);
+            }
+            SchedulePositionGuard(150);
+        }
     }
 
     /// <summary>
@@ -308,38 +362,123 @@ public partial class DockWindow : Window
         {
             _revealing = false;
             BeginAnimation(TopProperty, null);
+            Root.BeginAnimation(OpacityProperty, null);
             Top = target;
             Root.Opacity = 1;
+            UpdateBackdrop();
+            SchedulePositionGuard();
             return;
         }
 
         _revealing = true;
         double speed = Math.Clamp(_vm.Settings.AnimationSpeed, 0.5, 2);
+        double seconds = Math.Max(0.12, 0.38 / speed);
 
         BeginAnimation(TopProperty, null);
+        Root.BeginAnimation(OpacityProperty, null);
         Top = HiddenTop();
         Root.Opacity = 0;
         UpdateLayout();
 
-        var rise = new DoubleAnimation(Top, target,
-            TimeSpan.FromMilliseconds(380 / speed))
+        var rise = new DoubleAnimation(Top, target, TimeSpan.FromSeconds(seconds))
         {
             EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut }
         };
-        rise.Completed += (_, _) =>
-        {
-            _revealing = false;
-            BeginAnimation(TopProperty, null);
-            Top = target;
-            Reposition();
-        };
+        rise.Completed += (_, _) => CompleteReveal();
         BeginAnimation(TopProperty, rise);
 
         Root.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(210 / speed))
+            new DoubleAnimation(0, 1, TimeSpan.FromSeconds(Math.Max(0.1, 0.24 / speed)))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             });
+
+        // Se la sessione si blocca o la finestra viene coperta, l'animazione
+        // può fermarsi senza Completed. La chiusura forzata dell'ingresso
+        // riporta la barra al suo posto invece di lasciarla a metà schermo.
+        _revealTimer?.Stop();
+        _revealTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(seconds + 0.25)
+        };
+        _revealTimer.Tick += (_, _) => CompleteReveal();
+        _revealTimer.Start();
+    }
+
+    /// <summary>Chiude l'ingresso animato e ancora la barra al bordo reale.</summary>
+    private void CompleteReveal()
+    {
+        if (!_revealing)
+            return;
+
+        _revealing = false;
+        _revealTimer?.Stop();
+        _revealTimer = null;
+        BeginAnimation(TopProperty, null);
+        Root.BeginAnimation(OpacityProperty, null);
+        Root.Opacity = 1;
+        UpdateLayout();
+        Top = VisibleTop();
+        Left = _workAreaDip.Left + (_workAreaDip.Width - ActualWidth) / 2;
+        UpdateBackdrop();
+        UpdateAppBar();
+        SchedulePositionGuard();
+        Log.Write($"Dock ready: top={Top:0.#}, left={Left:0.#}, size={ActualWidth:0.#}x{ActualHeight:0.#}, appbar={AppBarApplySucceeded}.");
+    }
+
+    private void SchedulePositionGuard(int delayMs = 350)
+    {
+        if (_positionGuard is null)
+            return;
+
+        _positionGuard.Stop();
+        _positionGuard.Interval = TimeSpan.FromMilliseconds(delayMs);
+        _positionGuard.Start();
+    }
+
+    /// <summary>
+    /// Verifica che la barra sia ancorata al bordo del suo monitor. Correzione
+    /// silenziosa durante il guard timer, con log quando serve capire cosa è
+    /// successo all'avvio.
+    /// </summary>
+    private void VerifyOnEdge(bool log)
+    {
+        if (_hiddenForTaskbarRestore || !IsVisible || !IsLoaded)
+            return;
+
+        if (_hidden || _animating || _revealing)
+            return;
+
+        if (ActualWidth < 1 || ActualHeight < 1)
+        {
+            Reposition();
+            return;
+        }
+
+        double expectedTop = VisibleTop();
+        double expectedLeft = _workAreaDip.Left + (_workAreaDip.Width - ActualWidth) / 2;
+        bool moved = false;
+
+        if (Math.Abs(Top - expectedTop) > 1.5)
+        {
+            if (log)
+                Log.Write($"Dock edge guard: top {Top:0.#} -> {expectedTop:0.#}.");
+            BeginAnimation(TopProperty, null);
+            Top = expectedTop;
+            moved = true;
+        }
+
+        if (Math.Abs(Left - expectedLeft) > 1.5)
+        {
+            Left = expectedLeft;
+            moved = true;
+        }
+
+        if (Root.Opacity < 0.99)
+            Root.Opacity = 1;
+
+        if (moved)
+            UpdateIslandSlot();
     }
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
@@ -410,7 +549,19 @@ public partial class DockWindow : Window
 
         UpdateLayout();
         if (ActualWidth < 1 || ActualHeight < 1)
+        {
+            // Il primo layout può non essere ancora pronto (avvio lento o
+            // finestra appena mostrata): posiziona comunque la barra sul bordo
+            // e riprova, invece di lasciare quella di Windows a metà schermo.
+            Left = work.Left;
+            Top = _vm.Settings.DockOnTop
+                ? work.Top
+                : Math.Max(work.Top, work.Bottom - Math.Max(60, _vm.Settings.DockHeight));
+            if (_positionRetries++ < 12)
+                Dispatcher.InvokeAsync(Reposition, DispatcherPriority.Loaded);
             return;
+        }
+        _positionRetries = 0;
 
         if (fullWidth)
         {
@@ -427,6 +578,10 @@ public partial class DockWindow : Window
             Root.Margin = new Thickness(SideMargin, ShadowTop, SideMargin, BottomPad);
         }
 
+        // Il margine appena cambiato modifica l'altezza del contenuto: applica
+        // il layout prima di calcolare la striscia AppBar e la posizione, così
+        // la prima prenotazione ha già l'altezza giusta.
+        UpdateLayout();
         Left = work.Left + (work.Width - ActualWidth) / 2;
         if (!_hidden && !_revealing)
         {
@@ -471,6 +626,7 @@ public partial class DockWindow : Window
         _followMonitor = -1;
         _followTicks = 0;
         Reposition();
+        SchedulePositionGuard(200);
     }
 
     private void RefreshScreenGeometry()
@@ -499,7 +655,11 @@ public partial class DockWindow : Window
             return;
         }
 
-        double height = Math.Max(28, ActualHeight - ShadowTop - BottomPad + _vm.Settings.EdgeMargin);
+        UpdateLayout();
+        double shellHeight = Shell is { ActualHeight: > 1 }
+            ? Shell.ActualHeight
+            : Math.Max(28, _vm.Settings.DockHeight);
+        double height = Math.Max(28, shellHeight + _vm.Settings.EdgeMargin);
         AppBarApplySucceeded = _appBar.Apply(this, _vm.Settings.DockOnTop, height, MonitorIndex);
 
         // Windows can grant a strip that is not flush with the monitor edge
@@ -927,7 +1087,7 @@ public partial class DockWindow : Window
         };
 
         // The simple finishes stay monochrome even with separate zone capsules.
-        if (_vm.DockFinish == "glass")
+        if (_vm.DockFinish is "glass" or "studio")
             pill.SetResourceReference(BackgroundProperty, "C.DockShell");
         else
             pill.Background = _vm.FlatFillBrush;
@@ -963,7 +1123,7 @@ public partial class DockWindow : Window
 
         // The flat finish is a single full colour: no border, no glass shell.
         UpdateShellBottomEdge();
-        if (_vm.DockFinish == "glass" && !separate)
+        if (_vm.DockFinish is "glass" or "studio" && !separate)
             Shell.SetResourceReference(BackgroundProperty, "C.DockShell");
         else
             Shell.Background = Brushes.Transparent;
@@ -1050,6 +1210,12 @@ public partial class DockWindow : Window
             _watchTimer.Interval = TimeSpan.FromMilliseconds(wantedInterval);
 
         UpdateMonitorFollow();
+
+        // Rete di sicurezza a ogni tick: se qualcosa ha spostato la finestra
+        // (layout, DPI, monitor, animazione interrotta) la barra torna subito
+        // sul bordo. Senza questo una posizione centrale poteva durare per
+        // tutta la sessione.
+        VerifyOnEdge(log: false);
 
         // A click on any window of the topmost band can push the docked island
         // behind the bar; keep it on top while it lives inside the bar.
@@ -1194,7 +1360,12 @@ public partial class DockWindow : Window
         _hiddenForTaskbarRestore = true;
         _hidden = false;
         _animating = false;
+        _revealing = false;
+        _revealTimer?.Stop();
+        _revealTimer = null;
+        _positionGuard?.Stop();
         BeginAnimation(TopProperty, null);
+        Root.BeginAnimation(OpacityProperty, null);
         _appBar.Remove();
         CloseOpenTooltips();
 
@@ -1216,6 +1387,9 @@ public partial class DockWindow : Window
         _hidden = false;
         Reposition();
         UpdateBackdrop();
+        if (!_revealing && Root.Opacity < 0.01)
+            Root.Opacity = 1;
+        SchedulePositionGuard(250);
 
         // Showing the bar puts it at the top of the topmost band, above the
         // island that is docked inside it. Restore the island above the bar.

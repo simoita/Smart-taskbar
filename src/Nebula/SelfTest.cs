@@ -78,6 +78,7 @@ public partial class App
             Write(report, $"Data: {dataDir}");
             Write(report, $"Output: {outputDir}");
             Write(report, $"OS: {Environment.OSVersion}");
+            Write(report, $"Elevation: administrator={ElevationManager.IsElevated} (il selftest gira senza elevazione per poter essere automatizzato)");
 
             // 1. Isolated settings and widget round-trip through the real store.
             store = new SettingsStore();
@@ -104,15 +105,15 @@ public partial class App
                 $"reloaded={reloadedButtons} (atteso lock,taskview)");
 
             // Un profilo della vecchia release (vetro, schema 2) deve passare
-            // una volta alla barra piena: niente bordo colorato.
+            // alla nuova superficie Studio predefinita.
             settings.DockFinish = "glass";
             settings.SettingsVersion = 2;
             store.SaveNow();
             store.Dispose();
             store = new SettingsStore();
             settings = store.Settings;
-            bool flatMigration = settings.DockFinish == "flat" && settings.SettingsVersion == 3;
-            Add(checks, "settings.flat_migration", flatMigration,
+            bool studioMigration = settings.DockFinish == "studio" && settings.SettingsVersion == 4;
+            Add(checks, "settings.studio_migration", studioMigration,
                 $"finish={settings.DockFinish}; version={settings.SettingsVersion}");
 
             Forms.Screen screen = ScreenGeometry.Target(settings.MonitorIndex);
@@ -310,9 +311,7 @@ public partial class App
             dock.ApplySettings();
             await Task.Delay(350);
             dock.UpdateLayout();
-            Color lightShell = dock.Shell.Background is SolidColorBrush shellBrush
-                ? shellBrush.Color
-                : default;
+            Color lightShell = BrushAverageColor(dock.Shell.Background);
             double shellLuminance =
                 (0.2126 * lightShell.R + 0.7152 * lightShell.G + 0.0722 * lightShell.B) / 255.0;
             bool lightReadable = dockVm.Theme.IsLight && shellLuminance > 0.55 &&
@@ -413,18 +412,21 @@ public partial class App
                 $"model={dockButtonOrder}; visual={dockButtonHost}; " +
                 $"visibility={dockVm.DockButtonsVisibility}");
 
-            // La barra predefinita è un unico colore pieno senza cornice:
-            // si distingue dallo sfondo per il riempimento, non per un bordo.
-            string fillInfo = dock.FlatFill.Background is SolidColorBrush fill
-                ? $"#{fill.Color.R:X2}{fill.Color.G:X2}{fill.Color.B:X2}/A={fill.Color.A}"
-                : dock.FlatFill.Background?.GetType().Name ?? "null";
-            bool solidShell = settings.DockFinish == "flat" &&
-                              dock.Shell.BorderThickness == new Thickness(0) &&
-                              dock.FlatFill.Visibility == Visibility.Visible &&
-                              dock.FlatFill.Background is SolidColorBrush { Color.A: 255 };
-            Add(checks, "dock.solid_shell", solidShell,
+            // La superficie predefinita è Studio: gradiente satinato, bordo a
+            // filo e livello di grana, non più il vecchio riempimento piatto.
+            string finishInfo = dock.Shell.Background is LinearGradientBrush shellGradient
+                ? $"gradient/{shellGradient.GradientStops.Count} stops"
+                : dock.Shell.Background?.GetType().Name ?? "null";
+            bool studioShell = settings.DockFinish == "studio" &&
+                               dock.Shell.BorderThickness == new Thickness(1) &&
+                               dock.FlatFill.Visibility == Visibility.Collapsed &&
+                               dock.ShellChrome.Visibility == Visibility.Visible &&
+                               dock.Shell.Background is LinearGradientBrush &&
+                               Application.Current.Resources["C.DockGrain"] is ImageBrush;
+            Add(checks, "dock.studio_surface", studioShell,
                 $"finish={settings.DockFinish}; border={dock.Shell.BorderThickness}; " +
-                $"fill={dock.FlatFill.Visibility}/{fillInfo}");
+                $"flat={dock.FlatFill.Visibility}; chrome={dock.ShellChrome.Visibility}; " +
+                $"shell={finishInfo}");
             Capture(dock.ActionsZone, Path.Combine(outputDir, "dock-actions.png"));
 
             store.SaveNow();
@@ -1253,6 +1255,27 @@ public partial class App
         catch
         {
             // The app log still contains the individual checks.
+        }
+    }
+
+    private static Color BrushAverageColor(Brush? brush)
+    {
+        switch (brush)
+        {
+            case SolidColorBrush solid:
+                return solid.Color;
+            case GradientBrush gradient when gradient.GradientStops.Count > 0:
+                double r = 0, g = 0, b = 0;
+                foreach (GradientStop stop in gradient.GradientStops)
+                {
+                    r += stop.Color.R;
+                    g += stop.Color.G;
+                    b += stop.Color.B;
+                }
+                int count = gradient.GradientStops.Count;
+                return Color.FromRgb((byte)(r / count), (byte)(g / count), (byte)(b / count));
+            default:
+                return default;
         }
     }
 

@@ -59,7 +59,7 @@ public sealed class AppSettings : ObservableObject
     private int _monitorIndex;
     private bool _monitorFollowCursor;
     private bool _taskbarAllMonitors;
-    private string _dockFinish = "flat";
+    private string _dockFinish = "studio";
     private bool _dockSystemMaterial;
     private bool _panelsFollowDock = true;
     private bool _compactMode;
@@ -453,8 +453,9 @@ public sealed class AppSettings : ObservableObject
     }
 
     /// <summary>
-    /// Bar finish: glass (vetro con bagliori), flat (monocolore piatto, nessun
-    /// bagliore o ombra) or outline (monocolore con bordo sottile).
+    /// Bar finish: studio (superficie satinata con luce, grana e accento),
+    /// glass (vetro con bagliori), flat (monocolore piatto) or outline
+    /// (monocolore con bordo sottile).
     /// </summary>
     public string DockFinish
     {
@@ -706,7 +707,7 @@ public sealed class AppSettings : ObservableObject
         set => SetProperty(ref _dockSystemMaterial, value);
     }
 
-    /// <summary>Simple monochrome finishes: glass, flat or outline.</summary>
+    /// <summary>Simple monochrome finishes: flat or outline.</summary>
     public bool IsSimpleFinish =>
         string.Equals(DockFinish, "flat", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(DockFinish, "outline", StringComparison.OrdinalIgnoreCase);
@@ -718,5 +719,5 @@ public sealed class AppSettings : ObservableObject
 
     public List<string> RecentApps { get; set; } = new();
 
-    public static AppSettings CreateDefault() => new() { SettingsVersion = 3 };
+    public static AppSettings CreateDefault() => new() { SettingsVersion = 4 };
 }

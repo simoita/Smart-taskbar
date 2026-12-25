@@ -33,6 +33,11 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
+                <!-- Grana fine sopra il fondo: dà profondità alla lastra dello
+                     Studio senza toccare i contenuti. -->
+                <Border Grid.RowSpan="2" CornerRadius="19" Background="{DynamicResource C.DockGrain}"
+                        Opacity="0.55" IsHitTestVisible="False" />
+
                 <!-- Barra del titolo disegnata da Nebula: titolo a sinistra,
                      pulsanti della finestra a destra, linea di separazione. -->
                 <Grid Grid.Row="0" Background="Transparent">
@@ -748,7 +753,7 @@
                                                         <StackPanel MaxWidth="500" HorizontalAlignment="Left">
                                                             <TextBlock Text="Finitura della barra" FontSize="13"
                                                                        Foreground="{DynamicResource C.Text}" />
-                                                            <TextBlock Text="Monocolore piatto (predefinito, come la taskbar di Windows) oppure vetro con bagliori e contorno."
+                                                            <TextBlock Text="Studio (predefinito): superficie satinata con luce, grana fine e accento del tema. In alternativa Vetro, Monocolore piatto o con bordo."
                                                                        Style="{StaticResource T.Caption}" Margin="0,2,0,0" TextWrapping="Wrap" />
                                                         </StackPanel>
                                                         <ComboBox Width="238" Height="32" HorizontalAlignment="Right"

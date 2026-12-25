@@ -172,6 +172,21 @@ public sealed class SettingsStore : IDisposable
             s.SettingsVersion = 3;
         }
 
+        if (s.SettingsVersion < 4)
+        {
+            // La nuova superficie Studio prende il posto del vecchio
+            // monocolore piatto predefinito: chi non aveva scelto di proposito
+            // una finitura diversa vede subito la texture ridisegnata.
+            if (s.DockFinish is not ("studio" or "glass" or "flat" or "outline"))
+                s.DockFinish = "studio";
+            else if (string.Equals(s.DockFinish, "flat", StringComparison.OrdinalIgnoreCase))
+                s.DockFinish = "studio";
+            s.SettingsVersion = 4;
+        }
+
+        if (s.DockFinish is not ("studio" or "glass" or "flat" or "outline"))
+            s.DockFinish = "studio";
+
         s.TaskbarWidgets ??= new List<string> { "stats", "battery", "clock" };
         var taskbarWidgets = new List<string>();
         foreach (string id in s.TaskbarWidgets)

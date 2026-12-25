@@ -66,9 +66,15 @@
                     </Border.Background>
                 </Border>
 
-                <Border x:Name="IslandGrain" CornerRadius="21" IsHitTestVisible="False"
-                        Background="{StaticResource GrainBrush}"
+                <Border x:Name="IslandGrain" CornerRadius="21" IsHitTestVisible="False" Opacity="0.85"
+                        Background="{DynamicResource C.DockGrain}"
                         Visibility="{Binding Settings.ShowGrain, Converter={StaticResource BoolVis}}" />
+
+                <Border CornerRadius="21" IsHitTestVisible="False"
+                        Background="{DynamicResource C.DockSweep}" />
+
+                <Border CornerRadius="20" IsHitTestVisible="False"
+                        BorderThickness="0,1,0,0" BorderBrush="{DynamicResource C.DockGlint}" />
 
                 <Border x:Name="IslandHighlight" CornerRadius="20" IsHitTestVisible="False"
                         BorderThickness="0,1,0,0" BorderBrush="{DynamicResource C.DockHighlight}" />

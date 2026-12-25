@@ -127,6 +127,29 @@ public partial class App : Application
             return;
         }
 
+        // Il programma principale lavora con i privilegi di amministratore:
+        // Windows mostra un solo UAC al primo avvio e l'avvio automatico usa
+        // un'attività pianificata con privilegi massimi. I comandi di servizio
+        // (ripristino, uscita, selftest) sono già stati gestiti sopra senza
+        // elevazione, così restano utilizzabili anche da installer e script.
+        if (ElevationManager.ShouldElevate(e.Args))
+        {
+            if (ElevationManager.TryRelaunchElevated(e.Args, out string? elevationError))
+            {
+                Shutdown(0);
+                return;
+            }
+
+            Log.Write("Elevation request did not complete: " + elevationError);
+            MessageBox.Show(
+                elevationError ?? "Nebula richiede i privilegi di amministratore.",
+                "Nebula", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Shutdown(1);
+            return;
+        }
+
+        Log.Write($"Elevation: administrator={ElevationManager.IsElevated}.");
+
         _mutex = new Mutex(true, MutexName, out bool isNewInstance);
         if (!isNewInstance)
         {
@@ -266,12 +289,14 @@ public partial class App : Application
             try
             {
                 _dockWindow?.HideForTaskbarRestore();
+                _dockWindow?.Close();
                 Taskbar.Restore();
             }
             catch (Exception cleanupError)
             {
                 Log.Write("Dock startup cleanup error: " + cleanupError.Message);
             }
+            _dockWindow = null;
             replacementApplied = false;
         }
 
@@ -1393,12 +1418,6 @@ public partial class App : Application
             return;
         }
 
-        if (_dockWindow is null)
-        {
-            _taskbarRetry?.Stop();
-            return;
-        }
-
         if (_taskbarRetryAttempt >= TaskbarRetryLimit)
         {
             Log.Write($"Taskbar replacement gave up after {TaskbarRetryLimit} retries; " +
@@ -1409,6 +1428,24 @@ public partial class App : Application
 
         _taskbarRetryAttempt++;
         Log.Write($"Taskbar replacement retry {_taskbarRetryAttempt}/{TaskbarRetryLimit}.");
+
+        if (_dockWindow is null)
+        {
+            try
+            {
+                _dockWindow = new DockWindow(Dock, _store);
+                _dockWindow.ApplySettings();
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Taskbar replacement retry could not create the dock: " + ex);
+                try { _dockWindow?.Close(); } catch { }
+                _dockWindow = null;
+                if (_taskbarRetryAttempt >= TaskbarRetryLimit)
+                    _taskbarRetry?.Stop();
+                return;
+            }
+        }
 
         bool applied = Taskbar.Apply(true);
         UpdateTaskbarGuard();

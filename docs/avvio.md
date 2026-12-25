@@ -6,7 +6,7 @@
 2. Scegli le opzioni desiderate. Il setup crea il collegamento nel menu Start, un collegamento sul Desktop (opzionale) e l'avvio con Windows (opzionale).
 3. Al termine puoi avviare Nebula direttamente dalla pagina finale.
 
-Il setup installa solo per l'utente corrente in `%LOCALAPPDATA%\Programs\Nebula` e non richiede privilegi di amministratore: l'app usa solo risorse del profilo e la chiave di avvio in `HKCU`. La build è **self-contained**, quindi non serve installare .NET.
+Il setup installa solo per l'utente corrente in `%LOCALAPPDATA%\Programs\Nebula` e non richiede privilegi di amministratore. La build è **self-contained**, quindi non serve installare .NET. Nebula stessa, all'avvio normale, chiede i privilegi di amministratore con una finestra UAC (vedi sotto).
 
 La disinstallazione si avvia da **Impostazioni → App → App installate → Nebula Taskbar Studio**. Prima di rimuovere i file, il disinstallatore chiede a Nebula di uscire in modo pulito, ripristina la taskbar di Windows, i gruppi di schede e le icone di sistema, e cancella collegamenti e voci di avvio. Le impostazioni e i backup restano in `%APPDATA%\Nebula`: elimina quella cartella per rimuovere anche quelli.
 
@@ -14,7 +14,11 @@ In alternativa, la versione portatile si ottiene estraendo `Nebula-win-x64.zip`.
 
 ## Primo avvio
 
-Avvia `Nebula.exe`. Se l'impostazione **Sostituisci la taskbar di Windows** è attiva:
+Avvia `Nebula.exe`. All'avvio normale Nebula controlla di essere amministratore: se non lo è, si rilancia una sola volta con il verbo `runas` di Windows e chiede conferma UAC. La copia senza privilegi termina subito dopo il passaggio. Se annulli il prompt, Nebula non parte e mostra un messaggio che spiega che i privilegi sono necessari.
+
+Il rilancio non avviene per i comandi di servizio `--restore-taskbar`, `--restore-icons`, `--exit` e `--selftest`: devono funzionare anche senza UAC, per esempio quando Nebula è bloccata o durante la disinstallazione. Per diagnostica e prove automatiche, `NEBULA_NO_ELEVATE=1` disattiva il rilancio elevato.
+
+Se l'impostazione **Sostituisci la taskbar di Windows** è attiva:
 
 - la taskbar nativa viene nascosta;
 - compare la dock in basso al centro;
@@ -105,7 +109,14 @@ Quando la taskbar nativa viene ripristinata, Nebula chiude anche launcher, widge
 
 Nello studio, pagina **Comportamento**, attiva **Avvia con Windows**.
 
-L'operazione scrive davvero:
+L'operazione registra un'attività pianificata dell'utente corrente con privilegi massimi:
+
+```text
+schtasks /Create /F /SC ONLOGON /RL HIGHEST /TN NebulaTaskbar
+         /TR "\"C:\percorso\Nebula.exe\" --startup"
+```
+
+All'accesso Windows avvia Nebula già elevata, senza mostrare UAC. Se `schtasks` non è disponibile o l'attività viene rifiutata, Nebula ripiega sulla voce classica di avvio:
 
 ```text
 HKCU\Software\Microsoft\Windows\CurrentVersion\Run
@@ -113,7 +124,7 @@ Valore: Nebula
 Dati:   "C:\percorso\Nebula.exe" --startup
 ```
 
-Disattivandola, il valore viene rimosso. Se sposti la cartella di Nebula, disattiva e riattiva l'opzione per registrare il nuovo percorso.
+In quel caso l'app parte senza privilegi e chiede UAC all'avvio. Una voce `Run` già presente viene migrata alla nuova attività appena Nebula parte elevata. Disattivando l'opzione vengono rimossi sia l'attività sia il valore. Se sposti la cartella di Nebula, disattiva e riattiva l'opzione per registrare il nuovo percorso. Il disinstallatore elimina anche l'attività `NebulaTaskbar`.
 
 ## Uscita
 

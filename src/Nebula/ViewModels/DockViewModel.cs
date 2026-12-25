@@ -131,11 +131,13 @@ public sealed class DockViewModel : ObservableObject
 
     public Visibility BackdropVisibility => _backdrop is null ? Visibility.Collapsed : Visibility.Visible;
 
-    /// <summary>glass, flat or outline.</summary>
+    /// <summary>studio, glass, flat or outline.</summary>
     public string DockFinish =>
-        Settings.DockFinish is "flat" or "outline" ? Settings.DockFinish : "glass";
+        Settings.DockFinish is "studio" or "glass" or "flat" or "outline"
+            ? Settings.DockFinish
+            : "studio";
 
-    public bool IsSimpleFinish => DockFinish != "glass";
+    public bool IsSimpleFinish => DockFinish is "flat" or "outline";
 
     /// <summary>Flat monochrome fill used by the simple finishes.</summary>
     public Brush FlatFillBrush
@@ -170,6 +172,10 @@ public sealed class DockViewModel : ObservableObject
 
     public Visibility ChromeSheenVisibility =>
         !IsSimpleFinish && Settings.LiquidSheen ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Layers that belong to the textured surfaces (Studio and Vetro).</summary>
+    public Visibility ChromeMaterialVisibility =>
+        IsSimpleFinish ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>Only the outline finish keeps a border; flat is a clean solid bar.</summary>
     public Visibility ChromeBorderVisibility =>
@@ -243,7 +249,7 @@ public sealed class DockViewModel : ObservableObject
             // A full-width taskbar reads better with Windows 11-like corners
             // instead of becoming one giant pill.
             if (Settings.ReplaceWindowsTaskbar && Settings.TaskbarFullWidth)
-                radius = Math.Min(radius, 18);
+                radius = Math.Min(radius, Settings.DockFinish == "studio" ? 16 : 18);
 
             return Math.Round(Math.Clamp(radius, 6, 42));
         }
@@ -805,6 +811,7 @@ public sealed class DockViewModel : ObservableObject
         OnPropertyChanged(nameof(ChromeGrainVisibility));
         OnPropertyChanged(nameof(ChromeShimmerVisibility));
         OnPropertyChanged(nameof(ChromeSheenVisibility));
+        OnPropertyChanged(nameof(ChromeMaterialVisibility));
         OnPropertyChanged(nameof(ChromeBorderVisibility));
     }
 

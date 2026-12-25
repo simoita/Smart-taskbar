@@ -129,7 +129,14 @@ in una dock non a tutta larghezza.
 
 ## Superficie della barra
 
-La barra usa di default **Monocolore piatto**: un solo colore pieno e opaco, ricavato dal tema, senza bordo, linee d'accento, bagliori o grana. È il modo in cui la barra si stacca dallo sfondo senza cornici, come la taskbar di Windows. In **Studio → Stile → Finitura della barra** restano disponibili **Vetro** e **Contorno** per chi li preferisce. I profili creati prima della 1.11.0 con la finitura Vetro passano una volta a Monocolore piatto durante l'aggiornamento (schema impostazioni 3); la scelta si può cambiare in qualsiasi momento.
+La barra usa di default la finitura **Studio**: una lastra satinata quasi opaca con gradiente verticale del tema, filo di luce superiore, grana procedurale molto fine, lavaggio diagonale e due aloni d'accento. Barra, Dockbar e schede condividono lo stesso materiale, così le superfici non sembrano pezzi diversi. In **Studio → Stile → Finitura della barra** restano disponibili:
+
+- **Studio** (predefinita): superficie satinata con luce, grana e accento del tema;
+- **Vetro**: superficie più trasparente con bagliori e riflesso liquido;
+- **Monocolore piatto**: un solo colore pieno del tema, senza bordo, linee d'accento, bagliori o grana;
+- **Contorno**: come Vetro, ma con il bordo del tema più marcato.
+
+I profili creati prima della 1.15.0 passano una volta a **Studio** durante l'aggiornamento (schema impostazioni 4); la scelta si può cambiare in qualsiasi momento. La grana è generata in memoria a 128×128 px, quindi non aggiunge file né immagini al pacchetto.
 
 ## Ingresso animato della dock
 
@@ -187,17 +194,47 @@ Nebula usa la seconda famiglia: nessuna iniezione, nessun file di sistema modifi
 - Se un altro programma registra un'AppBar sullo stesso bordo, Windows può spostare o ridurre la striscia; Nebula segue il rettangolo concesso e riprova.
 - Le patch di Explorer possono convivere male con una barra separata: meglio usare una sola soluzione per volta.
 
-## Serve l'amministratore?
+## Perché Nebula chiede i privilegi di amministratore
 
-No: Windows non ha un'impostazione, un criterio di gruppo o una chiave di
-registro che "toglia" la taskbar lasciando attivo Explorer. `Shell_TrayWnd`
-appartiene alla stessa sessione utente, quindi nasconderla, metterla in
-auto-hide e riservare il bordo con l'AppBar funziona da un processo normale,
-senza elevazione. Le uniche vie che richiedono davvero l'amministratore sono la
-sostituzione della shell (`Winlogon\Shell`) o la modalità chiosco/Assigned
-Access: entrambe rimuovono Explorer e il desktop, non solo la barra, e non sono
-adatte a un uso quotidiano. Se la barra Nebula non arriva a filo del bordo è
-quindi un problema di geometria dell'AppBar, non di permessi.
+Tecnicamente nascondere `Shell_TrayWnd`, metterla in auto-hide e registrare
+l'AppBar funziona anche da un processo normale: la barra appartiene alla stessa
+sessione utente. Le uniche vie che richiedono davvero l'amministratore per
+sostituire la shell sono `Winlogon\Shell` e la modalità chiosco, che però
+rimuovono Explorer e non sono adatte all'uso quotidiano.
+
+Dalla 1.15.0 Nebula usa comunque una sessione elevata per l'avvio normale, per
+un motivo pratico: in una sessione mista il controllo dell'interfaccia (UIPI)
+impedisce a una finestra non elevata di interagire con finestre e processi
+elevati, e Windows può ripristinare la barra nativa o spostare l'AppBar in
+situazioni in cui un processo normale non può correggere la posizione. Con
+l'elevazione:
+
+- la barra e l'AppBar restano sotto il controllo di Nebula anche quando la
+  shell viene riavviata o un'applicazione elevata passa in primo piano;
+- l'avvio automatico può usare un'attività pianificata con privilegi massimi e
+  non chiede UAC a ogni accesso;
+- la posizione della barra può essere verificata e corretta senza blocchi di
+  permessi.
+
+L'elevazione non cambia le regole di sicurezza della shell: Nebula continua a
+non iniettare codice in Explorer e a non modificare file di sistema. I comandi
+di servizio `--restore-taskbar`, `--restore-icons`, `--exit` e `--selftest`
+restano **non elevati**, così l'installer, il watchdog e il ripristino
+d'emergenza funzionano anche se Nebula è bloccata. Per disattivare il rilancio
+UAC (solo diagnostica) si imposta `NEBULA_NO_ELEVATE=1`.
+
+## Se la barra non è al suo posto
+
+L'avvio ora parte da una posizione manuale sul bordo del monitor selezionato,
+non dalla posizione predefinita di Windows. L'ingresso animato ha un timer di
+chiusura forzata: se l'animazione non arriva alla fine, la barra viene comunque
+mostrata al 100% di opacità e ancorata al bordo. Una guardia a 350 ms dopo il
+primo layout e a ogni tick del timer di controllo confronta la posizione reale
+con quella attesa e corregge top e left; lo stesso vale dopo un cambio di
+monitor o di DPI. Se un errore durante il caricamento impedisce il layout
+normale, la barra compare in modalità di ripiego sul bordo e scrive l'errore in
+`app.log`. La riga `Dock ready` in `app.log` riporta posizione, dimensione ed
+esito dell'AppBar per ogni avvio.
 
 ## Confronto con Windows 11 Taskbar Styler (Windhawk)
 

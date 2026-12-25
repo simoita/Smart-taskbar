@@ -4,6 +4,8 @@ Dock e pannello di personalizzazione per Windows, scritto in WPF su .NET 8. Nebu
 
 L'obiettivo di questa revisione è la sicurezza d'uso quotidiano: anche terminando Nebula forzatamente, le finestre raggruppate e la taskbar di Windows devono tornare disponibili senza rilanciare nulla.
 
+**Novità 1.15.0:** la barra non resta più a metà schermo. All'avvio parte già ancorata al bordo dello schermo, l'ingresso animato ha un tempo massimo e una guardia periodica riporta la finestra al bordo se Windows, il layout o un cambio monitor la spostano; se il primo caricamento fallisce, la barra compare comunque al suo posto. Nebula ora **chiede e usa i privilegi di amministratore**: l'app si rilancia da sola con UAC all'avvio normale e l'avvio automatico usa un'**attività pianificata con privilegi massimi** (con ripiego sulla chiave `Run` di Windows), mentre i comandi di servizio come `--selftest`, `--exit` e `--restore-taskbar` restano senza elevazione. Nuova superficie predefinita **Studio** per barra, Dockbar e pannelli: lastra satinata con gradiente, luce superiore, grana procedurale e aloni del tema, al posto del vecchio colore piatto; restano **Vetro**, **Monocolore piatto** e **Contorno**, e i profili esistenti passano a Studio una volta sola.
+
 **Novità 1.14.0:** arriva il **materiale di sistema sperimentale**: con la barra a tutta larghezza e Windows 11 22H2 o successivo, in **Studio → Dock** puoi accendere l'**acrilico di Windows** dietro la barra, così ciò che sta sul desktop attraversa la superficie sfocato invece di essere un ritaglio del wallpaper. La barra prende il profilo squadrato della taskbar nativa, senza bordo DWM e senza cornice arrotondata che stoni con il ritaglio di sistema; se il sistema non espone l'acrilico, Nebula resta sul riempimento del tema invece di diventare trasparente. L'opzione richiede la barra a tutta larghezza e si spegne quando vuoi: la barra viene ricreata nel materiale del tema.
 
 **Novità 1.13.0:** le **anteprime delle finestre sono vive**: mentre il riquadro resta aperto le immagini si aggiornano ogni mezzo secondo, quindi un video che va o un documento che cambia si vedono davvero, non sono più un fermo immagine. Le catture sono al doppio della risoluzione e l'anteprima compare prima (300 ms invece di 380). Su Windows 11 i pannelli ricevono gli **angoli nativi** del sistema e perdono il **bordo DWM** che poteva apparire come una seconda cornice attorno alla card.
@@ -104,7 +106,8 @@ L'obiettivo di questa revisione è la sicurezza d'uso quotidiano: anche terminan
 - **Widget** con `Ctrl+Alt+W` o dalla dock: orologio, data, statistiche e grafico CPU, batteria quando disponibile.
 - **Controlli rapidi** dalla dock o dallo studio: volume/mute reali, play/pausa e precedente/successivo del player attivo, stato rete e apertura delle impostazioni di rete, luminosità DDC/CI quando il monitor la espone.
 - Ogni superficie ha un interruttore e almeno una regola grafica in **Studio → Widget / Ricerca / Controlli**.
-- Avvio con Windows realmente registrato in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+- **Avvio con Windows** come attività pianificata `NebulaTaskbar` con privilegi di amministratore (ripiego su `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`), così all'accesso non compare il prompt UAC.
+- **Privilegi di amministratore**: l'avvio normale eleva Nebula con UAC; i comandi di servizio (`--selftest`, `--exit`, `--restore-icons`, `--restore-taskbar`) restano non elevati per funzionare anche quando l'app è bloccata.
 - Ripristino automatico della taskbar su uscita normale, crash e terminazione forzata, con hook immediato sulle barre mostrate da Explorer.
 
 ## Installazione

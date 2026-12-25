@@ -19,9 +19,9 @@ public sealed record ThemePreset(
 {
     public static IReadOnlyList<ThemePreset> All { get; } = new List<ThemePreset>
     {
-        new("nebula", "Nebula", "Viola profondo, bagliori ciano", false,
-            "#2B1B52", "#0A0617", "#9F8CFF", "#8B5CF6", "#22D3EE",
-            "#F6F4FF", "#A9A4C7", "#7C3AED", "#06B6D4", "pill", 1.0),
+        new("nebula", "Nebula", "Inchiostro profondo, luce indaco", false,
+            "#1B1B34", "#08080F", "#B9AEFF", "#8B7CF6", "#5EEAD4",
+            "#F6F5FF", "#A6A3C6", "#6D5EF6", "#2DD4BF", "pill", 1.0),
         new("aurora", "Aurora", "Vetro verde e luce polare", false,
             "#0F3B3A", "#04171A", "#5EEAD4", "#2DD4BF", "#A3E635",
             "#ECFEFF", "#8FB9B4", "#22D3EE", "#34D399", "pill", 1.1),

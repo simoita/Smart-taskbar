@@ -43,13 +43,30 @@
     <SolidColorBrush x:Key="C.Shadow" Color="#78000000" />
     <SolidColorBrush x:Key="C.WallpaperTint" Color="#20000000" />
 
-    <!-- Dock surface: the bar and the dockbar that lives inside it share this
-         base and its bevel. ThemeEngine replaces them live, so a light preset
-         gets a light bar instead of dark text on a hard-coded near-black one. -->
-    <SolidColorBrush x:Key="C.DockShell" Color="#E80A0617" />
-    <SolidColorBrush x:Key="C.DockHighlight" Color="#12FFFFFF" />
-    <SolidColorBrush x:Key="C.DockShade" Color="#30000000" />
-    <SolidColorBrush x:Key="C.Separator" Color="#22FFFFFF" />
+    <!-- Superficie Studio: barra, Dockbar e schede condividono questo materiale.
+         ThemeEngine sostituisce dal vivo gradiente, grana, luce e bordo, così
+         ogni tema ha una lastra coerente e leggibile. -->
+    <LinearGradientBrush x:Key="C.DockShell" StartPoint="0,0" EndPoint="0.12,1">
+        <GradientStop Color="#FA1E1D38" Offset="0" />
+        <GradientStop Color="#FC12111F" Offset="0.42" />
+        <GradientStop Color="#FF08080F" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="C.DockHighlight" Color="#1AFFFFFF" />
+    <SolidColorBrush x:Key="C.DockShade" Color="#2C000000" />
+    <SolidColorBrush x:Key="C.Separator" Color="#1EFFFFFF" />
+    <SolidColorBrush x:Key="C.DockGrain" Color="Transparent" />
+    <LinearGradientBrush x:Key="C.DockGlint" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#0044FFFFFF" Offset="0" />
+        <GradientStop Color="#4CFFFFFF" Offset="0.4" />
+        <GradientStop Color="#2EFFFFFF" Offset="0.62" />
+        <GradientStop Color="#0044FFFFFF" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="C.DockSweep" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#1CFFFFFF" Offset="0" />
+        <GradientStop Color="#00FFFFFF" Offset="0.34" />
+        <GradientStop Color="#00000000" Offset="0.62" />
+        <GradientStop Color="#30000000" Offset="1" />
+    </LinearGradientBrush>
 
     <!-- Surface-specific resources; ThemeEngine replaces these live for the three presets. -->
     <SolidColorBrush x:Key="S.CardBg" Color="#1A1626" />
@@ -73,16 +90,16 @@
     <FontFamily x:Key="S.DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
     <FontWeight x:Key="S.TitleWeight">SemiBold</FontWeight>
 
-    <LinearGradientBrush x:Key="C.DockGlass" StartPoint="0,0" EndPoint="0.3,1">
-        <GradientStop Color="#CC2B1B52" Offset="0" />
-        <GradientStop Color="#E60A0617" Offset="1" />
+    <LinearGradientBrush x:Key="C.DockGlass" StartPoint="0,0" EndPoint="0.18,1">
+        <GradientStop Color="#C81B1B34" Offset="0" />
+        <GradientStop Color="#EC08080F" Offset="1" />
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="C.DockStroke" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#689F8CFF" Offset="0" />
-        <GradientStop Color="#328B5CF6" Offset="0.55" />
-        <GradientStop Color="#229F8CFF" Offset="1" />
+        <GradientStop Color="#76C9C0FF" Offset="0" />
+        <GradientStop Color="#3A8B7CF6" Offset="0.5" />
+        <GradientStop Color="#265EEAD4" Offset="1" />
     </LinearGradientBrush>
-    <SolidColorBrush x:Key="C.ItemHover" Color="#1AFFFFFF" />
+    <SolidColorBrush x:Key="C.ItemHover" Color="#15FFFFFF" />
 
     <DrawingBrush x:Key="GrainBrush" TileMode="Tile" Viewport="0,0,5,5" ViewportUnits="Absolute"
                   Stretch="None" Opacity="0.5">
@@ -161,8 +178,8 @@
         <Setter Property="Background" Value="{DynamicResource C.Card}" />
         <Setter Property="BorderBrush" Value="{DynamicResource C.StrokeSoft}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="16" />
-        <Setter Property="Padding" Value="18" />
+        <Setter Property="CornerRadius" Value="18" />
+        <Setter Property="Padding" Value="20" />
     </Style>
 
     <!-- Buttons -->
@@ -327,7 +344,8 @@
                                 <TranslateTransform x:Name="ItemLift" Y="0" />
                             </TransformGroup>
                         </Grid.RenderTransform>
-                        <Border x:Name="HoverBg" CornerRadius="13" Background="{DynamicResource C.ItemHover}" Opacity="0" />
+                        <Border x:Name="HoverBg" CornerRadius="12" Background="{DynamicResource C.ItemHover}"
+                                BorderBrush="{DynamicResource C.StrokeSoft}" BorderThickness="1" Opacity="0" />
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -438,10 +456,10 @@
                         <Grid.RenderTransform>
                             <ScaleTransform x:Name="OrbScale" ScaleX="1" ScaleY="1" />
                         </Grid.RenderTransform>
-                        <Border x:Name="OrbRing" CornerRadius="12"
+                        <Border x:Name="OrbRing" CornerRadius="{DynamicResource S.ControlRadius}"
                                 Background="{DynamicResource C.Hover}"
-                                BorderBrush="{DynamicResource C.StrokeSoft}" BorderThickness="1" />
-                        <Border x:Name="OrbGlow" CornerRadius="12"
+                                BorderBrush="{DynamicResource C.Stroke}" BorderThickness="1" />
+                        <Border x:Name="OrbGlow" CornerRadius="{DynamicResource S.ControlRadius}"
                                 Background="{DynamicResource C.AccentSoft}" Opacity="0" />
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
@@ -495,10 +513,10 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Bg" CornerRadius="11" Background="Transparent" Margin="0,1">
+                    <Border x:Name="Bg" CornerRadius="12" Background="Transparent" Margin="0,1">
                         <Grid>
-                            <Border x:Name="Accent" Width="3" Height="18" CornerRadius="2" Margin="0"
-                                    HorizontalAlignment="Left" Background="{DynamicResource C.Accent}" Opacity="0" />
+                            <Border x:Name="Accent" Width="3" Height="16" CornerRadius="1.5" Margin="0"
+                                    HorizontalAlignment="Left" Background="{DynamicResource C.AccentGrad}" Opacity="0" />
                             <StackPanel Orientation="Horizontal" Margin="15,9">
                                 <TextBlock Text="{TemplateBinding Tag}" FontFamily="Segoe Fluent Icons"
                                            FontSize="15" Width="20" TextAlignment="Center" VerticalAlignment="Center" />
@@ -563,7 +581,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Card" CornerRadius="15" Background="{DynamicResource C.Card}"
+                    <Border x:Name="Card" CornerRadius="16" Background="{DynamicResource C.Card}"
                             BorderBrush="{DynamicResource C.StrokeSoft}" BorderThickness="1">
                         <ContentPresenter />
                     </Border>
