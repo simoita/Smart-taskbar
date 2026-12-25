@@ -4,10 +4,10 @@
         xmlns:views="clr-namespace:Nebula.Views"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Raggruppa finestre in schede"
-        Width="620" Height="570" MinWidth="520" MinHeight="430"
+        Width="620" Height="570"
         WindowStyle="None" AllowsTransparency="False"
         Background="{DynamicResource C.Bg}"
-        ShowInTaskbar="True" WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="True" WindowStartupLocation="Manual"
         ResizeMode="NoResize" UseLayoutRounding="True" SnapsToDevicePixels="True"
         FontFamily="Segoe UI Variable Text, Segoe UI">
 

@@ -347,6 +347,10 @@ public partial class TabBarWindow : Window
         NativeMethods.SetWindowPos(
             barHandle, (IntPtr)NativeMethods.HWND_TOPMOST, x, y, widthPx, heightPx,
             NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
+
+        // La tab bar è topmost: appena si alza non deve coprire dock, capsula,
+        // pannelli o menu di Nebula che sono in primo piano.
+        App.Instance?.RaiseOwnSurfacesAboveBars(this);
     }
 
     /// <summary>Rettangolo visibile della finestra, senza i bordi trasparenti di DWM.</summary>

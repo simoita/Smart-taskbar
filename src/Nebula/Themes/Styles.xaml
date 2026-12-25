@@ -1045,7 +1045,12 @@
                             <DropShadowEffect BlurRadius="24" ShadowDepth="8" Direction="270"
                                               Opacity="0.32" Color="Black" RenderingBias="Performance" />
                         </Border.Effect>
-                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                        <!-- Il menu scorre: su schermi bassi le voci in eccesso non
+                             vengono tagliate e il menu resta dentro l'area di lavoro. -->
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      Focusable="False">
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                        </ScrollViewer>
                     </Border>
                 </ControlTemplate>
             </Setter.Value>
@@ -1103,7 +1108,13 @@
                                     <DropShadowEffect BlurRadius="20" ShadowDepth="7" Direction="270"
                                                       Opacity="0.30" Color="Black" RenderingBias="Performance" />
                                 </Border.Effect>
-                                <StackPanel IsItemsHost="True" />
+                                <!-- Sottomenu: scorre e resta dentro lo schermo. Il limite
+                                     viene adattato all'area di lavoro quando si apre. -->
+                                <ScrollViewer x:Name="SubmenuScroll" MaxHeight="480"
+                                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                              Focusable="False">
+                                    <StackPanel IsItemsHost="True" />
+                                </ScrollViewer>
                             </Border>
                         </Popup>
                     </Grid>

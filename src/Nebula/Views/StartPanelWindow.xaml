@@ -99,6 +99,12 @@
                     <ScaleTransform x:Name="PanelScale" ScaleX="1" ScaleY="1" />
                 </TransformGroup>
             </Border.RenderTransform>
+            <!-- Riduzione proporzionale sugli schermi più piccoli del pannello
+                 (790×640): il layout interno resta intatto e il pannello entra
+                 nell'area di lavoro invece di uscire dallo schermo. -->
+            <Border.LayoutTransform>
+                <ScaleTransform x:Name="PanelFit" ScaleX="1" ScaleY="1" />
+            </Border.LayoutTransform>
 
             <Grid>
                 <Grid.RowDefinitions>

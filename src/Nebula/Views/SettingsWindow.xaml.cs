@@ -48,6 +48,7 @@ public partial class SettingsWindow : Window
 
         InitializeComponent();
         TitleBarTheme.Apply(this);
+        ZOrder.KeepAboveBars(this);
         DataContext = viewModel;
 
         Loaded += OnLoaded;
@@ -88,8 +89,10 @@ public partial class SettingsWindow : Window
     {
         Rect work = ScreenGeometry.BoundsDip(ScreenGeometry.PanelTarget(
             _vm.Settings.MonitorIndex, _vm.Settings.PanelsFollowDock));
-        Width = Math.Min(1160, Math.Max(700, work.Width - 32));
-        Height = Math.Min(780, Math.Max(320, work.Height - 32));
+        // I limiti minimi scendono con l'area di lavoro: su uno schermo piccolo
+        // lo Studio si restringe invece di uscire dallo schermo.
+        Width = Math.Min(1160, Math.Max(320, work.Width - 32));
+        Height = Math.Min(780, Math.Max(260, work.Height - 32));
         Left = work.Left + Math.Max(0, (work.Width - Width) / 2);
         Top = work.Top + Math.Max(0, (work.Height - Height) / 2);
     }

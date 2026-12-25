@@ -386,8 +386,23 @@ public partial class StartPanelWindow : Window
 
             const double width = 790;
             const double height = 640;
-            Left = work.Left + Math.Max(0, (work.Width - width) / 2);
-            Top = work.Top + Math.Max(0, (work.Height - height) / 2);
+
+            // Su schermi o aree di lavoro più piccole del pannello (es. 1280×720
+            // al 125% con la dock riservata) il pannello si riduce in proporzione
+            // invece di uscire dallo schermo.
+            double fit = Math.Min(1, Math.Min((work.Width - 16) / width, (work.Height - 16) / height));
+            fit = Math.Max(0.5, fit);
+            if (Math.Abs(PanelFit.ScaleX - fit) > 0.001 || Math.Abs(PanelFit.ScaleY - fit) > 0.001)
+            {
+                PanelFit.ScaleX = fit;
+                PanelFit.ScaleY = fit;
+                UpdateLayout();
+            }
+
+            double actualWidth = ActualWidth > 1 ? ActualWidth : width * fit;
+            double actualHeight = ActualHeight > 1 ? ActualHeight : height * fit;
+            Left = work.Left + Math.Max(0, (work.Width - actualWidth) / 2);
+            Top = work.Top + Math.Max(0, (work.Height - actualHeight) / 2);
         }
         catch (Exception ex)
         {

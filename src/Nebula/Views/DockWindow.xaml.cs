@@ -91,6 +91,12 @@ public partial class DockWindow : Window
     private DockItemViewModel? _previewItem;
 
     private Point _widgetDragStart;
+
+    // Zone visibili nella riga della dock, nell'ordine in cui sono disposte.
+    private readonly List<(FrameworkElement Block, FrameworkElement Zone, string Key)> _zoneBlocks = new();
+    private bool _islandColumnLayout;
+    private double _zoneAvailableWidth;
+    private bool _zoneFitPending;
     private TaskbarWidgetViewModel? _widgetDragSource;
     private bool _widgetDragging;
     private bool _suppressWidgetClick;
@@ -532,34 +538,6 @@ public partial class DockWindow : Window
 
         bool fullWidth = _vm.Settings.ReplaceWindowsTaskbar && _vm.Settings.TaskbarFullWidth;
 
-        // A horizontal StackPanel measures its children with infinite width, so
-        // without a cap the widget ScrollViewer would grow past the screen and
-        // never scroll. Keep the widget zone inside the space the full-width
-        // grid actually gives it.
-        if (WidgetScroller is not null)
-        {
-            double cap = Math.Max(260, work.Width * 0.55);
-            if (fullWidth && ZoneHost.ColumnDefinitions.Count == 3)
-            {
-                // With the dockbar in the bar the widget zone lives in a side
-                // column (the centre one only holds Start and the capsule), so
-                // the strip is capped by the room that side really has. That is
-                // what keeps it from running over the neighbouring zones.
-                double column = HostsIsland
-                    ? Math.Min(ZoneHost.ColumnDefinitions[0].ActualWidth,
-                               ZoneHost.ColumnDefinitions[2].ActualWidth)
-                    : ZoneHost.ColumnDefinitions[1].ActualWidth;
-                if (column > 1)
-                    cap = Math.Min(cap, Math.Max(200, column - 6));
-            }
-
-            // The cap must live on the ScrollViewer itself: a horizontal
-            // StackPanel would still measure it with infinite width and the
-            // widget strip would overflow instead of scrolling.
-            if (double.IsNaN(WidgetScroller.MaxWidth) || Math.Abs(WidgetScroller.MaxWidth - cap) > 0.5)
-                WidgetScroller.MaxWidth = cap;
-        }
-
         if (fullWidth)
         {
             double target = Math.Max(360,
@@ -571,6 +549,15 @@ public partial class DockWindow : Window
         {
             Width = double.NaN;
         }
+
+        // Ogni zona riceve solo lo spazio che la barra può offrire: se il
+        // contenuto è più largo scorre al proprio interno invece di allargare la
+        // finestra, sovrapporsi alle altre zone o uscire dallo schermo.
+        double shellBudget = fullWidth
+            ? Math.Max(320, work.Width - Math.Max(0, _vm.Settings.EdgeMargin) * 2)
+            : Math.Max(200, work.Width);
+        _zoneAvailableWidth = Math.Max(120, shellBudget - _vm.ShellInset * 2 - 2);
+        FitZonesToWidth(_zoneAvailableWidth);
 
         UpdateLayout();
         if (ActualWidth < 1 || ActualHeight < 1)
@@ -624,6 +611,241 @@ public partial class DockWindow : Window
         // not own.
         if (HostsIsland)
             Dispatcher.InvokeAsync(() => App.Instance?.RepositionIsland(), DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// Ripartisce la larghezza della riga tra le zone visibili: se il contenuto
+    /// di tutte sta nello spazio disponibile resta come prima, altrimenti ogni
+    /// zona riceve un limite e il suo contenuto scorre in orizzontale. Prima una
+    /// quota minima (120 DIP) a chi ne ha bisogno, poi lo spazio restante in
+    /// proporzione a quanto manca a ciascuna zona.
+    /// </summary>
+    private void FitZonesToWidth(double available)
+    {
+        if (_zoneBlocks.Count == 0)
+            return;
+
+        // Azzera i limiti precedenti per misurare la larghezza naturale.
+        if (DockItemsScroller is not null)
+            DockItemsScroller.MaxWidth = double.PositiveInfinity;
+        if (ActionsScroller is not null)
+            ActionsScroller.MaxWidth = double.PositiveInfinity;
+        if (WidgetScroller is not null)
+            WidgetScroller.MaxWidth = double.PositiveInfinity;
+
+        int count = _zoneBlocks.Count;
+        double[] natural = new double[count];   // blocco intero, margine compreso
+        double[] margin = new double[count];
+        double[] overhead = new double[count];  // bordo/pillola/divisore intorno alla zona
+        double[] floor = new double[count];     // larghezza minima: parti fisse della zona
+        double[] scale = new double[count];
+        double[] zoneNatural = new double[count];
+        double[] appsFixed = new double[count]; // Start, slot capsula e separatore (non scalati)
+
+        for (int i = 0; i < count; i++)
+        {
+            (FrameworkElement block, FrameworkElement zone, string key) = _zoneBlocks[i];
+            Thickness blockMargin = block.Margin;
+            margin[i] = Math.Max(0, blockMargin.Left) + Math.Max(0, blockMargin.Right);
+
+            zone.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            zoneNatural[i] = zone.DesiredSize.Width;
+            block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            natural[i] = block.DesiredSize.Width + margin[i];
+            overhead[i] = Math.Max(0, block.DesiredSize.Width - zoneNatural[i]);
+
+            double factor = zone.LayoutTransform is ScaleTransform transform ? transform.ScaleX : 1;
+            scale[i] = Math.Max(0.1, Math.Abs(factor));
+            floor[i] = margin[i] + overhead[i];
+
+            if (key == "apps" && DockItems is not null)
+            {
+                // Start, slot della capsula e separatore restano fissi: sono il
+                // pavimento sotto cui il gruppo app non può scendere.
+                DockItems.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                appsFixed[i] = Math.Max(0, zoneNatural[i] / scale[i] - DockItems.DesiredSize.Width);
+                floor[i] += appsFixed[i] * scale[i];
+            }
+        }
+
+        bool squeezed = natural.Sum() > available + 0.5;
+        int centreIndex = _islandColumnLayout && count == 3
+            ? _zoneBlocks.FindIndex(entry => entry.Key == "apps")
+            : -1;
+        double[] budgets;
+
+        if (centreIndex >= 0)
+        {
+            // Il gruppo app (Start e capsula) sta in una colonna centrale ampia
+            // quanto il suo contenuto; ai lati restano due colonne stellari
+            // uguali. Ogni zona laterale non può superare la propria colonna:
+            // così resta dentro i propri limiti e scorre, senza finire sopra il
+            // gruppo centrale o tagliarsi.
+            double[] general = squeezed ? FitBudgets(natural, available) : natural;
+            double minimumCentre = Math.Min(natural[centreIndex], floor[centreIndex]);
+            double centre = Math.Min(natural[centreIndex], Math.Max(general[centreIndex], minimumCentre));
+            double column = Math.Max(0, (available - centre) / 2);
+            budgets = new double[count];
+            budgets[centreIndex] = centre;
+
+            for (int side = 0; side < 2; side++)
+            {
+                var indices = new List<int>();
+                for (int i = 0; i < count; i++)
+                {
+                    if (i == centreIndex || (i < centreIndex) != (side == 0))
+                        continue;
+                    indices.Add(i);
+                }
+
+                if (indices.Count == 0)
+                    continue;
+
+                double[] sideNatural = indices.Select(i => natural[i]).ToArray();
+                double[] sideBudgets = sideNatural.Sum() > column + 0.5
+                    ? FitBudgets(sideNatural, column)
+                    : sideNatural;
+                for (int k = 0; k < indices.Count; k++)
+                    budgets[indices[k]] = sideBudgets[k];
+            }
+        }
+        else
+        {
+            if (!squeezed)
+                return;
+            budgets = FitBudgets(natural, available);
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            double inner = Math.Max(0, budgets[i] - margin[i] - overhead[i]) / scale[i];
+            string key = _zoneBlocks[i].Key;
+            if (key == "apps" && DockItemsScroller is not null && DockItems is not null)
+            {
+                // Start, slot della capsula e separatore restano fissi: scorrono
+                // solo le icone delle app.
+                DockItemsScroller.MaxWidth = Math.Max(0, inner - appsFixed[i]);
+            }
+            else if (key == "actions" && ActionsScroller is not null)
+            {
+                ActionsScroller.MaxWidth = inner;
+            }
+            else if (key == "system" && WidgetScroller is not null)
+            {
+                WidgetScroller.MaxWidth = inner;
+            }
+        }
+    }
+
+    /// <summary>Ripartisce lo spazio tra blocchi di larghezza naturale data.</summary>
+    internal static double[] FitBudgets(double[] natural, double available)
+    {
+        int count = natural.Length;
+        double[] budgets = new double[count];
+        if (count == 0)
+            return budgets;
+
+        available = Math.Max(0, available);
+        double total = natural.Sum();
+        if (total <= available + 0.5)
+        {
+            Array.Copy(natural, budgets, count);
+            return budgets;
+        }
+
+        double[] minimum = new double[count];
+        double minSum = 0;
+        for (int i = 0; i < count; i++)
+        {
+            minimum[i] = Math.Min(Math.Max(0, natural[i]), 120);
+            minSum += minimum[i];
+        }
+
+        if (minSum >= available)
+        {
+            // Anche i minimi non ci stanno: si stringono tutti in proporzione.
+            for (int i = 0; i < count; i++)
+                budgets[i] = minSum > 0 ? available * minimum[i] / minSum : available / count;
+            return budgets;
+        }
+
+        double extra = available - minSum;
+        double wantExtra = Math.Max(0, total - minSum);
+        for (int i = 0; i < count; i++)
+            budgets[i] = minimum[i] + (wantExtra > 0 ? extra * (natural[i] - minimum[i]) / wantExtra : 0);
+        return budgets;
+    }
+
+    /// <summary>Ricalcola i limiti quando cambia il contenuto delle zone (icone, pin).</summary>
+    private void ScheduleZoneFit()
+    {
+        if (_zoneFitPending || _zoneAvailableWidth < 1)
+            return;
+
+        _zoneFitPending = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            _zoneFitPending = false;
+            if (!IsVisible || _hidden || _animating || _zoneBlocks.Count == 0)
+                return;
+            FitZonesToWidth(_zoneAvailableWidth);
+            UpdateLayout();
+        }, DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// Verifica, alla larghezza indicata, che i blocchi della dock restino
+    /// dentro la riga e non si accavallino. Usata dal selftest.
+    /// </summary>
+    internal (bool Pass, string Detail) CheckZoneFitAtWidth(double widthDip)
+    {
+        try
+        {
+            FitZonesToWidth(widthDip);
+            ZoneHost.Width = widthDip;
+            UpdateLayout();
+
+            var rects = new List<(string Key, Rect Rect)>();
+            foreach ((FrameworkElement block, _, string key) in _zoneBlocks)
+            {
+                if (block.ActualWidth < 0.5 || block.Visibility != Visibility.Visible)
+                    continue;
+                Rect rect = block.TransformToAncestor(ZoneHost)
+                    .TransformBounds(new Rect(0, 0, block.ActualWidth, block.ActualHeight));
+                rects.Add((key, rect));
+            }
+
+            var outside = new List<string>();
+            foreach ((string key, Rect rect) in rects)
+            {
+                if (rect.Left < -1 || rect.Right > widthDip + 1)
+                    outside.Add($"{key}={rect.Left:0.#}..{rect.Right:0.#}");
+            }
+
+            var overlaps = new List<string>();
+            for (int i = 0; i < rects.Count; i++)
+            {
+                for (int j = i + 1; j < rects.Count; j++)
+                {
+                    Rect a = rects[i].Rect, b = rects[j].Rect;
+                    if (a.Left < b.Right - 1 && b.Left < a.Right - 1 &&
+                        a.Top < b.Bottom - 1 && b.Top < a.Bottom - 1)
+                        overlaps.Add($"{rects[i].Key}/{rects[j].Key}");
+                }
+            }
+
+            bool pass = outside.Count == 0 && overlaps.Count == 0 && rects.Count > 0;
+            string detail = $"width={widthDip:0}; " +
+                            string.Join(", ", rects.Select(r => $"{r.Key}={r.Rect.Left:0.#}..{r.Rect.Right:0.#}")) +
+                            (outside.Count > 0 ? "; fuori=" + string.Join(",", outside) : "") +
+                            (overlaps.Count > 0 ? "; sovrapposti=" + string.Join(",", overlaps) : "");
+            return (pass, detail);
+        }
+        finally
+        {
+            ZoneHost.ClearValue(FrameworkElement.WidthProperty);
+            Reposition();
+        }
     }
 
     /// <summary>
@@ -805,6 +1027,8 @@ public partial class DockWindow : Window
         catch (Exception ex)
         {
             Log.Write("Zone layout failed; keeping the bar usable: " + ex);
+            _zoneBlocks.Clear();
+            _islandColumnLayout = false;
             try
             {
                 ZoneHost.Children.Clear();
@@ -947,6 +1171,11 @@ public partial class DockWindow : Window
             blockKeys.Add(blockKey);
         }
 
+        _zoneBlocks.Clear();
+        _islandColumnLayout = false;
+        for (int i = 0; i < blocks.Count; i++)
+            _zoneBlocks.Add((blocks[i], entries[i].Zone, blockKeys[i]));
+
         if (!fullWidth || blocks.Count == 0)
         {
             for (int i = 0; i < blocks.Count; i++)
@@ -992,6 +1221,7 @@ public partial class DockWindow : Window
         int appsAt = HostsIsland ? blockKeys.FindIndex(key => key == "apps") : -1;
         if (appsAt >= 0)
         {
+            _islandColumnLayout = true;
             FrameworkElement appsBlock = blocks[appsAt];
             appsBlock.HorizontalAlignment = HorizontalAlignment.Center;
             appsBlock.Margin = new Thickness(0);
@@ -2116,6 +2346,7 @@ public partial class DockWindow : Window
     private void OnDockItemsChanged()
     {
         Dispatcher.InvokeAsync(AnimateNewDockItems, DispatcherPriority.Loaded);
+        ScheduleZoneFit();
     }
 
     private void AnimateNewDockItems()

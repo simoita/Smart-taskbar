@@ -54,6 +54,7 @@ public partial class LauncherWindow : Window
 
         InitializeComponent();
         TitleBarTheme.Apply(this);
+        ZOrder.KeepAboveBars(this);
         ResultList.ItemsSource = _results;
 
         // Typing stays native: keystrokes are coalesced into one search per
@@ -116,9 +117,9 @@ public partial class LauncherWindow : Window
             appSettings?.PanelsFollowDock ?? true));
         // La barra vive in basso, subito sopra la dock: è lì che l'utente la
         // cerca, e resta un classico window spostabile dalla sua intestazione.
-        Width = Card.Width + 24;
-        UpdateLayout();
         _workArea = work;
+        FitCardWidth();
+        FitCardHeight();
         PlaceBottomBar(appSettings);
 
         AnimateIn();
@@ -153,7 +154,12 @@ public partial class LauncherWindow : Window
     private void OnSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppSettings.SearchCardWidth) && _settings is not null)
-            Card.Width = Math.Clamp(_settings.SearchCardWidth, 560, 900);
+        {
+            FitCardWidth();
+            FitCardHeight();
+            if (_workArea.Width > 0 && IsLoaded)
+                PlaceBottomBar(_settings);
+        }
 
         if (e.PropertyName is nameof(AppSettings.SearchIncludeFiles)
             or nameof(AppSettings.SearchIncludeWindows))
@@ -232,6 +238,51 @@ public partial class LauncherWindow : Window
         _searchTimer.Start();
         _smartTimer.Stop();
         _smartTimer.Start();
+    }
+
+    /// <summary>
+    /// La scheda non può essere più larga dell'area di lavoro: su schermi
+    /// stretti si restringe invece di uscire dallo schermo.
+    /// </summary>
+    private void FitCardWidth()
+    {
+        AppSettings? settings = _settings ?? App.Instance?.Settings;
+        double preferred = Math.Clamp(settings?.SearchCardWidth ?? 720, 560, 900);
+        double available = _workArea.Width > 0 ? _workArea.Width - 16 : preferred + 24;
+        Card.Width = Math.Max(260, Math.Min(preferred, available - 24));
+        Width = Card.Width + 24;
+    }
+
+    /// <summary>
+    /// La finestra cresce con i risultati: se supera l'area di lavoro si accorcia
+    /// prima la lista dei risultati e poi il riquadro intelligente, che scorrono.
+    /// Così i pulsanti e la barra in basso non finiscono fuori dallo schermo.
+    /// </summary>
+    private void FitCardHeight()
+    {
+        if (_workArea.Width <= 0 || !IsLoaded)
+            return;
+
+        double maxHeight = Math.Max(220, _workArea.Height - 16);
+        ResultList.MaxHeight = 330;
+        SmartDetailScroll.MaxHeight = 150;
+        UpdateLayout();
+        double over = ActualHeight - maxHeight;
+        if (over <= 1)
+            return;
+
+        double cut = Math.Min(over, Math.Max(0, ResultList.MaxHeight - 90));
+        ResultList.MaxHeight -= cut;
+        over -= cut;
+        if (over > 1)
+            SmartDetailScroll.MaxHeight = Math.Max(48, SmartDetailScroll.MaxHeight - over);
+        UpdateLayout();
+    }
+
+    private void ScheduleFitHeight()
+    {
+        if (IsLoaded)
+            Dispatcher.InvokeAsync(FitCardHeight, DispatcherPriority.Loaded);
     }
 
     /// <summary>Posiziona la barra sopra la dock, o sotto se la dock è in alto.</summary>
@@ -379,6 +430,7 @@ public partial class LauncherWindow : Window
         SmartDetail.Text = suggestion.Detail;
         SmartHint.Text = suggestion.Command is not null ? "Invio esegue" : "Invio copia";
         SmartCard.Visibility = Visibility.Visible;
+        ScheduleFitHeight();
     }
 
     private void ClearSmart()
@@ -388,6 +440,7 @@ public partial class LauncherWindow : Window
         SmartCard.Visibility = Visibility.Collapsed;
         SmartTitle.Text = "";
         SmartDetail.Text = "";
+        ScheduleFitHeight();
     }
 
     private void CancelAi()
@@ -606,6 +659,7 @@ public partial class LauncherWindow : Window
         EmptyText.Text = "Nessun risultato. Prova un'app, un calcolo come 15% di 240, un comando come «dock in alto» o una domanda.";
         EmptyText.Visibility = _results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         CountText.Text = _results.Count == 0 ? "" : _results.Count == 1 ? "1 risultato" : $"{_results.Count} risultati";
+        ScheduleFitHeight();
     }
 
     private bool SameSequence(List<AppEntry> final)

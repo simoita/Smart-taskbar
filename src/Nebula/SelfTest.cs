@@ -10,6 +10,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -286,6 +287,15 @@ public partial class App
             var widgetHost = dock.FindName("TaskbarWidgets") as ItemsControl;
             Add(checks, "widgets.order_initial", actualWidgets == expectedWidgets && widgetHost?.Items.Count == settings.TaskbarWidgets.Count,
                 $"expected={expectedWidgets}; viewModel={actualWidgets}; visual={widgetHost?.Items.Count}");
+
+            // 4-bis. Su una barra più stretta del contenuto le zone si restringono
+            // e scorrono al proprio interno: mai fuori dalla riga né sovrapposte.
+            foreach (double narrow in new[] { 1024.0, 820.0, 620.0, 480.0 })
+            {
+                (bool narrowPass, string narrowDetail) = dock.CheckZoneFitAtWidth(narrow);
+                Add(checks, $"dock.narrow_{narrow:0}", narrowPass, narrowDetail);
+            }
+            await Task.Delay(250);
 
             // 5. A maximized window must stop above the bar.
             // WinForms uses the live work area, unlike WPF's cached
@@ -726,6 +736,15 @@ public partial class App
                 $"bar={dockVm.CapsuleCompactWidth:0.#}x{dockVm.CapsuleHeight:0.#}; " +
                 $"radius={island.CapsuleCornerRadius:0.#}/{dockVm.CapsuleRadiusValue:0.#}; " +
                 $"border={island.CapsuleBorderWidth:0.#}");
+
+            // Con la capsula dentro la barra le zone laterali stanno in due colonne
+            // uguali: anche qui, su barre strette, nessuna zona esce o si accavalla.
+            foreach (double narrow in new[] { 1024.0, 820.0, 620.0 })
+            {
+                (bool narrowPass, string narrowDetail) = dock.CheckZoneFitAtWidth(narrow);
+                Add(checks, $"dock.island_narrow_{narrow:0}", narrowPass, narrowDetail);
+            }
+            await Task.Delay(250);
             Capture(island.Capsule, Path.Combine(outputDir, "island-bottom-compact.png"));
 
             island.ExpandForTest();
@@ -962,6 +981,32 @@ public partial class App
                 }
 
                 Add(checks, "tabs.custom_title_bar", tabCovered, tabDetail);
+
+                if (probeBar is not null && probeBar.IsVisible)
+                {
+                    // Un menu aperto sopra la tab bar deve restare sopra di lei,
+                    // anche se la tab bar è topmost.
+                    var zMenu = new ContextMenu
+                    {
+                        PlacementTarget = probeBar.Bar,
+                        Placement = PlacementMode.Bottom
+                    };
+                    zMenu.Items.Add(new MenuItem { Header = "Prova z-order" });
+                    zMenu.IsOpen = true;
+                    await Task.Delay(400);
+                    zMenu.UpdateLayout();
+                    IntPtr barProbeHandle = new WindowInteropHelper(probeBar).Handle;
+                    IntPtr menuHandle = PresentationSource.FromVisual(zMenu) is HwndSource menuSource
+                        ? menuSource.Handle
+                        : IntPtr.Zero;
+                    int menuZ = ZOrderIndex(menuHandle);
+                    int probeBarZ = ZOrderIndex(barProbeHandle);
+                    Add(checks, "zorder.context_menu_above_tabbar",
+                        menuHandle != IntPtr.Zero && menuZ >= 0 && probeBarZ >= 0 && menuZ < probeBarZ,
+                        $"menuZ={menuZ}; barZ={probeBarZ}; menuHwnd=0x{menuHandle.ToInt64():X}");
+                    zMenu.IsOpen = false;
+                }
+
                 if (probeBar is not null)
                     Capture(probeBar.Bar, Path.Combine(outputDir, "tabbar-window-top.png"));
             }
@@ -1185,6 +1230,7 @@ public partial class App
                 try { smartLauncher.Close(); } catch { }
             }
 
+            await MeasureStudioAsync(studio, 1000, 560, "1000x560", outputDir, checks);
             await MeasureStudioAsync(studio, 1280, 720, "1280x720", outputDir, checks);
             await MeasureStudioAsync(studio, 1920, 1080, "1920x1080", outputDir, checks);
         }

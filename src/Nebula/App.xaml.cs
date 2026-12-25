@@ -75,9 +75,44 @@ public partial class App : Application
     public SystemIconService SystemIcons { get; private set; } = null!;
     public UpdateCoordinator Updates { get; private set; } = null!;
 
+    /// <summary>
+    /// Riporta sopra una tab bar appena promossa le superfici di Nebula che
+    /// devono restare davanti: dock, capsula, pannelli sempre in primo piano e
+    /// la finestra attiva (Studio, ricerca, widget, selettori). Senza questo,
+    /// la tab bar è topmost e può coprire il menu o il pannello in uso.
+    /// </summary>
+    public void RaiseOwnSurfacesAboveBars(Window? source = null)
+    {
+        WindowCollection? windows = Application.Current?.Windows;
+        if (windows is null)
+            return;
+
+        foreach (Window window in windows)
+        {
+            if (ReferenceEquals(window, source) || !window.IsVisible)
+                continue;
+            if (window is DockWindow or IslandWindow or StartPanelWindow or WindowPreviewWindow)
+                ZOrder.Promote(window);
+        }
+
+        // La finestra attiva va per ultima: resta lei la più in alto di tutte.
+        Window? active = null;
+        foreach (Window window in windows)
+        {
+            if (!ReferenceEquals(window, source) && window.IsVisible && window.IsActive)
+                active = window;
+        }
+
+        ZOrder.Promote(active);
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Menu, popup e pannelli devono aprirsi sopra le finestre topmost
+        // (dock, tab bar, capsula), non sotto.
+        ZOrder.Install();
 
         // Give the process a shell identity before any window exists, so
         // Windows groups it as a program instead of an anonymous tool window.

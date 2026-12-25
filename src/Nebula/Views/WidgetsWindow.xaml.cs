@@ -46,6 +46,7 @@ public partial class WidgetsWindow : Window
         _dock = dock;
         InitializeComponent();
         TitleBarTheme.Apply(this);
+        ZOrder.KeepAboveBars(this);
         DataContext = dock;
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -220,6 +221,7 @@ public partial class WidgetsWindow : Window
             WidgetsPanel.Network => 470,
             _ => 445
         } + 16;
+        _preferredWidth = Width;
 
         StyleTab(WidgetTab, _panel == WidgetsPanel.Widget);
         StyleTab(ControlsTab, _panel == WidgetsPanel.Controls);
@@ -289,6 +291,8 @@ public partial class WidgetsWindow : Window
             : (Brush)FindResource("C.TextMuted");
     }
 
+    private double _preferredWidth = 461;
+
     private void PositionPanel()
     {
         // Widgets and quick controls open on the screen the user is working on,
@@ -296,8 +300,10 @@ public partial class WidgetsWindow : Window
         Rect work = ScreenGeometry.WorkAreaDip(ScreenGeometry.PanelTarget(
             _dock.Settings.MonitorIndex, _dock.Settings.PanelsFollowDock));
         MaxWidth = Math.Max(320, work.Width - 24);
-        MaxHeight = Math.Max(360, work.Height - 40);
-        Width = Math.Min(Width, MaxWidth);
+        MaxHeight = Math.Max(180, work.Height - 40);
+        // La larghezza torna ogni volta a quella del pannello scelto: senza
+        // questo, dopo uno schermo stretto restava stretta anche su uno grande.
+        Width = Math.Min(_preferredWidth, MaxWidth);
         UpdateLayout();
 
         // Once the panel was dragged by the mouse it keeps the position the

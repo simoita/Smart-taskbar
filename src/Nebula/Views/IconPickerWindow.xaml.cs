@@ -53,6 +53,19 @@ public partial class IconPickerWindow : Window
         ("neon", "Neon", "Glow")
     };
 
+    /// <summary>Riduce la finestra all'area di lavoro quando lo schermo è più piccolo.</summary>
+    private void FitToScreen()
+    {
+        Rect work = ScreenGeometry.WorkAreaDip(ScreenGeometry.ActiveScreen());
+        if (work.Width < 4 || work.Height < 4)
+            return;
+
+        Width = Math.Min(820, Math.Max(360, work.Width - 24));
+        Height = Math.Min(680, Math.Max(300, work.Height - 24));
+        Left = work.Left + Math.Max(0, (work.Width - Width) / 2);
+        Top = work.Top + Math.Max(0, (work.Height - Height) / 2);
+    }
+
     private readonly SystemIconTarget _target;
     private readonly SystemIconService _icons;
     private readonly Bitmap? _originalSource;
@@ -66,6 +79,8 @@ public partial class IconPickerWindow : Window
     {
         InitializeComponent();
         TitleBarTheme.Apply(this);
+        ZOrder.KeepAboveBars(this);
+        FitToScreen();
 
         _target = target;
         _icons = icons;

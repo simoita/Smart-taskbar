@@ -111,6 +111,16 @@
                                 Margin="{Binding SeparatorMargin}" VerticalAlignment="Center"
                                 Background="{DynamicResource C.Separator}" />
 
+                        <!-- Le icone scorrono quando la barra è più stretta del loro
+                             contenuto: non si accavallano e non escono dallo schermo. -->
+                        <ScrollViewer x:Name="DockItemsScroller"
+                                      VerticalAlignment="Center"
+                                      HorizontalScrollBarVisibility="Hidden"
+                                      VerticalScrollBarVisibility="Disabled"
+                                      HorizontalContentAlignment="Left"
+                                      PanningMode="HorizontalOnly"
+                                      PreviewMouseWheel="OnWidgetScrollerWheel"
+                                      CanContentScroll="False" Focusable="False">
                         <ItemsControl x:Name="DockItems" ItemsSource="{Binding Items}" VerticalAlignment="Center">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -230,6 +240,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        </ScrollViewer>
                     </StackPanel>
 
                     <StackPanel x:Name="SystemZone" Orientation="Horizontal" VerticalAlignment="Center">
@@ -398,7 +409,18 @@
                         </ScrollViewer>
                     </StackPanel>
 
-                    <StackPanel x:Name="ActionsZone" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Pulsanti azione e area di notifica: su barre strette scorrono
+                         invece di comprimersi o coprire le altre zone. -->
+                    <Grid x:Name="ActionsZone" VerticalAlignment="Center">
+                    <ScrollViewer x:Name="ActionsScroller"
+                                  VerticalAlignment="Center"
+                                  HorizontalScrollBarVisibility="Hidden"
+                                  VerticalScrollBarVisibility="Disabled"
+                                  HorizontalContentAlignment="Left"
+                                  PanningMode="HorizontalOnly"
+                                  PreviewMouseWheel="OnWidgetScrollerWheel"
+                                  CanContentScroll="False" Focusable="False">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <ItemsControl x:Name="DockButtonsList" ItemsSource="{Binding DockButtons}"
                                       VerticalAlignment="Center"
                                       Visibility="{Binding DockButtonsVisibility}">
@@ -526,6 +548,8 @@
                             </Button>
                         </StackPanel>
                     </StackPanel>
+                    </ScrollViewer>
+                    </Grid>
                 </Grid>
             </Grid>
         </Border>

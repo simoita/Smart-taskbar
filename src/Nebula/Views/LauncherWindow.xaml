@@ -116,7 +116,7 @@
                             <TextBlock x:Name="SmartTitle" FontSize="14" TextWrapping="Wrap"
                                        FontWeight="{DynamicResource S.TitleWeight}"
                                        Foreground="{DynamicResource C.Text}" />
-                            <ScrollViewer MaxHeight="150" Margin="0,3,0,0"
+                            <ScrollViewer x:Name="SmartDetailScroll" MaxHeight="150" Margin="0,3,0,0"
                                           HorizontalScrollBarVisibility="Disabled"
                                           VerticalScrollBarVisibility="Auto">
                                 <TextBlock x:Name="SmartDetail" FontSize="12" TextWrapping="Wrap"

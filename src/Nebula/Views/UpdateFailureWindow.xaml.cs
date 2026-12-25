@@ -9,6 +9,7 @@ public partial class UpdateFailureWindow : Window
     {
         InitializeComponent();
         TitleBarTheme.Apply(this);
+        ZOrder.KeepAboveBars(this);
         VersionText.Text = $"Nebula ha mantenuto la versione {currentVersion} e le tue impostazioni.";
         DetailText.Text = details;
     }

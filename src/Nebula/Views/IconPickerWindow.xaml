@@ -4,10 +4,10 @@
         xmlns:views="clr-namespace:Nebula.Views"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Scegli icona di sistema"
-        Width="820" Height="680" MinWidth="720" MinHeight="600"
+        Width="820" Height="680"
         WindowStyle="None" AllowsTransparency="False"
         Background="{DynamicResource C.Bg}"
-        ShowInTaskbar="True" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="True" WindowStartupLocation="Manual"
         ResizeMode="NoResize" UseLayoutRounding="True" SnapsToDevicePixels="True"
         FontFamily="Segoe UI Variable Text, Segoe UI">
 
@@ -19,11 +19,15 @@
 
     <Border Background="{DynamicResource C.Bg}" BorderBrush="{DynamicResource C.OutlineVariant}"
             BorderThickness="1" CornerRadius="24" Margin="18">
+        <!-- Scorrimento esterno: su schermi bassi il contenuto scorre invece di
+             uscire dallo schermo o tagliare i pulsanti in basso. -->
+        <ScrollViewer x:Name="DialogScroll" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
         <Grid Margin="24">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
@@ -160,14 +164,12 @@
                 </StackPanel>
             </Grid>
 
-            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <TextBlock Text="ANTEPRIMA SU MISURE REALI" Style="{StaticResource T.Section}" />
-                    <WrapPanel x:Name="SizePreviewPanel" Height="70" />
-                    <TextBlock Text="Le icone vengono applicate solo al tuo profilo. Nessun file in System32 e nessuna chiave HKLM vengono modificati."
-                               Style="{StaticResource T.Caption}" Margin="2,10,0,0" />
-                </StackPanel>
-            </ScrollViewer>
+            <StackPanel Grid.Row="2">
+                <TextBlock Text="ANTEPRIMA SU MISURE REALI" Style="{StaticResource T.Section}" />
+                <WrapPanel x:Name="SizePreviewPanel" Height="70" />
+                <TextBlock Text="Le icone vengono applicate solo al tuo profilo. Nessun file in System32 e nessuna chiave HKLM vengono modificati."
+                           Style="{StaticResource T.Caption}" Margin="2,10,0,0" />
+            </StackPanel>
 
             <Grid Grid.Row="3" Margin="0,18,0,0">
                 <Grid.ColumnDefinitions>
@@ -187,5 +189,6 @@
                 </StackPanel>
             </Grid>
         </Grid>
+        </ScrollViewer>
     </Border>
 </Window>

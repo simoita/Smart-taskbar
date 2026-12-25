@@ -36,6 +36,8 @@ public partial class GroupPickerWindow : Window
     {
         InitializeComponent();
         TitleBarTheme.Apply(this);
+        ZOrder.KeepAboveBars(this);
+        FitToScreen();
 
         var selected = new HashSet<IntPtr>(preselected);
         foreach (WindowCandidate candidate in candidates)
@@ -47,6 +49,19 @@ public partial class GroupPickerWindow : Window
 
         WindowItems.ItemsSource = _items;
         UpdateStatus();
+    }
+
+    /// <summary>Riduce la finestra all'area di lavoro quando lo schermo è più piccolo.</summary>
+    private void FitToScreen()
+    {
+        Rect work = ScreenGeometry.WorkAreaDip(ScreenGeometry.ActiveScreen());
+        if (work.Width < 4 || work.Height < 4)
+            return;
+
+        Width = Math.Min(620, Math.Max(320, work.Width - 24));
+        Height = Math.Min(570, Math.Max(300, work.Height - 24));
+        Left = work.Left + Math.Max(0, (work.Width - Width) / 2);
+        Top = work.Top + Math.Max(0, (work.Height - Height) / 2);
     }
 
     public IReadOnlyList<IntPtr> SelectedHandles =>

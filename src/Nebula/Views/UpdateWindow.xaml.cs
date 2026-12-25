@@ -14,6 +14,7 @@ public partial class UpdateWindow : Window
     {
         InitializeComponent();
         TitleBarTheme.Apply(this);
+        ZOrder.KeepAboveBars(this);
 
         VersionText.Text = $"Nebula {manifest.Version} è pronta per l'installazione.";
         CurrentText.Text = $"Versione installata: {currentVersion}";
