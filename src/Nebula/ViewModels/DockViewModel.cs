@@ -578,6 +578,25 @@ public sealed class DockViewModel : ObservableObject
             foreach (AppGroup group in ordered)
                 specs.Add(("run:" + group.ExePath, Items.FirstOrDefault(i => i.Key == "run:" + group.ExePath), null, group));
         }
+        else
+        {
+            // Lo Studio di Nebula deve comparire come app aperta anche quando
+            // le altre app in esecuzione sono nascoste: è la finestra da cui si
+            // torna alle impostazioni.
+            string ownExe = Path.Combine(AppContext.BaseDirectory, "Nebula.exe");
+            foreach (AppGroup group in groups)
+            {
+                bool isOwnStudio =
+                    string.Equals(group.ExePath, ownExe, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(group.ExePath, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase);
+                if (!isOwnStudio || usedGroups.Contains(group))
+                    continue;
+
+                usedGroups.Add(group);
+                specs.Add(("run:" + group.ExePath,
+                    Items.FirstOrDefault(i => i.Key == "run:" + group.ExePath), null, group));
+            }
+        }
 
         // The order the user set by dragging wins over the automatic one; keys
         // that were never dragged keep the order computed above.

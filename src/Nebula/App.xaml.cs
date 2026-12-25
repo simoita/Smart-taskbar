@@ -879,6 +879,9 @@ public partial class App : Application
             _settingsWindow.Closed += (_, _) =>
             {
                 _settingsWindow = null;
+                // Lo Studio chiuso non è più un'app aperta nella barra.
+                Tracker.SetOwnStudioWindow(IntPtr.Zero);
+                Tracker.Refresh();
                 _launcher?.RestoreAfterStudio();
             };
         }
@@ -893,6 +896,13 @@ public partial class App : Application
         _settingsWindow.Topmost = true;
         _settingsWindow.Topmost = false;
         _settingsWindow.Focus();
+
+        // Lo Studio è la finestra di Nebula che compare nella barra come app
+        // aperta, con indicatore e clic per tornare davanti o ridurlo a icona.
+        IntPtr studioHandle = new System.Windows.Interop.WindowInteropHelper(_settingsWindow).Handle;
+        Tracker.SetOwnStudioWindow(studioHandle);
+        if (studioHandle != IntPtr.Zero)
+            Tracker.Refresh();
     }
 
     public void ShowLauncher()

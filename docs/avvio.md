@@ -45,6 +45,8 @@ Se Nebula è già in esecuzione, il comando riapre la finestra dello studio dell
 
 Nella dock, il tasto destro su un'app apre il menu per fissarla o rimuoverla. Le app fissate restano dopo il riavvio. Il tasto destro su un punto vuoto apre anche **Raggruppa finestre in schede…**.
 
+Quando lo **Studio** di Nebula è aperto, nella barra compare l'icona di **Nebula** come app in esecuzione, con l'indicatore di app aperta e il rilievo da attiva quando lo Studio è davanti. Un clic porta lo Studio in primo piano, un altro lo riduce a icona; il tasto destro apre le azioni della barra. Chiudendo lo Studio la voce sparisce. La voce compare anche se le altre app in esecuzione sono nascoste dalla barra.
+
 Il **tasto Windows** apre il pannello Start di Nebula al centro dello schermo dove si sta lavorando. Il pannello è sempre in primo piano, anche sopra un'applicazione *topmost*: all'apertura viene riportato in cima e riceve subito il fuoco della tastiera. L'ingresso è una dissolvenza breve con una piccola salita e scala, senza rimbalzi; `Esc` o un secondo tocco del tasto Windows lo chiude.
 
 ## Widget e controlli rapidi

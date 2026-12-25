@@ -52,6 +52,8 @@ public sealed class WindowTracker
     private readonly Dictionary<uint, string> _exeCache = new();
     private readonly List<IntPtr> _eventHooks = new();
     private readonly int _ownPid = Environment.ProcessId;
+    private IntPtr _ownStudioHandle;
+    private string? _ownExePath;
     private NativeMethods.WinEventDelegate? _eventCallback;
     private int _refreshScheduled;
     private bool _disposed;
@@ -75,6 +77,21 @@ public sealed class WindowTracker
     }
 
     public IReadOnlyList<AppGroup> Groups => _groups;
+
+    /// <summary>
+    /// Registra la finestra dello Studio di Nebula come app aperta nella barra.
+    /// Le altre finestre del processo (dock, isola, pannelli) restano escluse:
+    /// lo Studio è l'unica finestra di Nebula che l'utente tratta come un'app.
+    /// Restituisce true quando l'handle è cambiato e va fatto un Refresh.
+    /// </summary>
+    public bool SetOwnStudioWindow(IntPtr handle)
+    {
+        if (_ownStudioHandle == handle)
+            return false;
+
+        _ownStudioHandle = handle;
+        return true;
+    }
 
     public bool EventDriven { get; }
 
@@ -119,8 +136,16 @@ public sealed class WindowTracker
 
                 uint pid;
                 NativeMethods.GetWindowThreadProcessId(hwnd, out pid);
+                bool ownStudio = false;
                 if (pid == _ownPid)
-                    return true;
+                {
+                    // Dock, isola, pannelli e Start vivono nello stesso processo
+                    // e non devono comparire nella barra. Lo Studio sì: quando è
+                    // aperto l'utente deve vedere che Nebula è aperto.
+                    if (_ownStudioHandle == IntPtr.Zero || hwnd != _ownStudioHandle)
+                        return true;
+                    ownStudio = true;
+                }
 
                 string title = ReadWindowText(hwnd);
                 if (string.IsNullOrWhiteSpace(title))
@@ -142,7 +167,7 @@ public sealed class WindowTracker
                 if (IgnoredClasses.Contains(cls, StringComparer.Ordinal))
                     return true;
 
-                string? exe = GetProcessPathCached(pid);
+                string? exe = ownStudio ? OwnExecutablePath() : GetProcessPathCached(pid);
                 if (string.IsNullOrWhiteSpace(exe))
                     return true;
 
@@ -458,6 +483,22 @@ public sealed class WindowTracker
         var sb = new StringBuilder(160);
         NativeMethods.GetClassName(hwnd, sb, sb.Capacity);
         return sb.ToString();
+    }
+
+    private string? OwnExecutablePath()
+    {
+        if (!string.IsNullOrWhiteSpace(_ownExePath))
+            return _ownExePath;
+
+        // Preferisce Nebula.exe nella cartella dell'app: anche se l'host è
+        // dotnet.exe, nome e icona devono essere quelli di Nebula.
+        string local = Path.Combine(AppContext.BaseDirectory, "Nebula.exe");
+        if (File.Exists(local))
+            _ownExePath = local;
+        else
+            _ownExePath = Environment.ProcessPath ?? GetProcessPath((uint)_ownPid);
+
+        return _ownExePath;
     }
 
     private string GetDisplayName(string exePath)

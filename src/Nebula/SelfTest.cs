@@ -829,6 +829,27 @@ public partial class App
             await WaitUntilAsync(() => studio.IsLoaded, 4000);
             await Task.Delay(500);
 
+            // 9-bis. Lo Studio di Nebula è un'app aperta nella barra: il tracker
+            // lo vede solo dopo la registrazione esplicita dell'handle, e la
+            // dock crea una voce in esecuzione con indicatore.
+            IntPtr studioHandle = new System.Windows.Interop.WindowInteropHelper(studio).Handle;
+            bool studioUntracked = !tracker.Groups.Any(g =>
+                g.Windows.Any(w => w.Handle == studioHandle));
+            tracker.SetOwnStudioWindow(studioHandle);
+            tracker.Refresh();
+            bool studioTracked = tracker.Groups.Any(g =>
+                g.Windows.Any(w => w.Handle == studioHandle));
+            dockVm.RefreshItems();
+            bool studioDockItem = dockVm.Items.Any(i =>
+                i.IsRunning && i.Group is not null &&
+                i.Group.Windows.Any(w => w.Handle == studioHandle));
+            tracker.SetOwnStudioWindow(IntPtr.Zero);
+            tracker.Refresh();
+            dockVm.RefreshItems();
+            Add(checks, "dock.studio_open_item",
+                studioUntracked && studioTracked && studioDockItem,
+                $"untracked={studioUntracked}; tracked={studioTracked}; dockItem={studioDockItem}");
+
             // 9a. Le pagine dell'app non usano più la barra del titolo di
             // Windows: cornice disegnata da Nebula, con trascinamento, aggancio,
             // ridimensionamento e pulsanti della finestra ancora disponibili.
