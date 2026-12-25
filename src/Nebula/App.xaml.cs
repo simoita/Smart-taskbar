@@ -936,17 +936,19 @@ public partial class App : Application
         if (panel.IsVisible)
         {
             panel.Activate();
-            panel.FocusSearch();
+            panel.BringToFront();
+            panel.BeginIntro();
             return;
         }
 
-        // Prima si mostra e si porta il fuoco nella ricerca, poi si aggiorna il
-        // contenuto: chi inizia a scrivere subito dopo il tasto Windows non
-        // perde la prima lettera.
+        // Prima si mostra e si porta davanti a tutto con il fuoco nella ricerca,
+        // poi si aggiorna il contenuto: chi inizia a scrivere subito dopo il
+        // tasto Windows non perde la prima lettera. L'ingresso parte anche senza
+        // aspettare OnActivated, così il pannello non resta trasparente.
         panel.PrepareForOpen();
         panel.Show();
-        panel.Activate();
-        panel.FocusSearch();
+        panel.BringToFront();
+        panel.BeginIntro();
         panel.RefreshContent();
     }
 

@@ -8,17 +8,25 @@ fatto davvero, cosa resta nativo e quali sono i limiti.
 
 1. Salva lo stato originale della taskbar in `%APPDATA%\Nebula\taskbar.pending`.
 2. Avvia `Nebula.Watchdog.exe` per il ripristino dopo crash o `taskkill /F`.
-3. Imposta la taskbar nativa in auto-hide e nasconde `Shell_TrayWnd` e ogni
-   `Shell_SecondaryTrayWnd`, quindi anche i monitor secondari.
+3. Imposta la taskbar nativa in auto-hide, le dà lo stile **invisibile e non
+   cliccabile** (finestra layered con alpha 0 e `WS_EX_TRANSPARENT`) e la
+   nasconde. Vale per `Shell_TrayWnd` e per ogni `Shell_SecondaryTrayWnd`,
+   quindi anche sui monitor secondari. Su Windows 11 Explorer rimostra la barra
+   nativa anche dopo `ShowWindow(SW_HIDE)`: il livello trasparente fa sì che,
+   anche quando succede, non si veda e non rubi clic.
 4. Installa un hook `EVENT_OBJECT_SHOW`: se Windows mostra di nuovo la barra
-   (hover sul bordo o riavvio di Explorer), viene nascosta subito.
+   (hover sul bordo o riavvio di Explorer), la rende subito trasparente e la
+   nasconde.
 5. Registra la barra Nebula con l'API **AppBar** (`SHAppBarMessage` con
    `ABM_NEW`, `ABM_QUERYPOS` e `ABM_SETPOS`). La striscia riservata viene
    rimossa dall'area di lavoro di Windows, quindi le finestre massimizzate si
    fermano esattamente al bordo della barra. Dopo `ABM_SETPOS` Nebula legge
    `SPI_GETWORKAREA` e considera riuscita la registrazione solo se l'area di
    lavoro è davvero cambiata; altrimenti forza `ABM_REMOVE` + `ABM_NEW`.
-6. Mantiene un guard timer da 500 ms come ulteriore rete di sicurezza.
+6. Mantiene un guard timer da 1 secondo: a ogni tick controlla che la barra
+   primaria sia ancora nascosta e trasparente, e ogni quattro tick controlla
+   tutte le barre, riasserisce l'auto-hide e verifica che nessuna sia
+   ricomparsa. Se Explorer azzera lo stile, la guardia lo rimette.
 
 L'AppBar è lo stesso meccanismo che usa la taskbar di sistema. Non è un
 trucco grafico: è Windows che riserva lo spazio e ridimensiona le finestre.
@@ -40,7 +48,7 @@ normale: se Nebula è già attiva, il nuovo processo cede con codice 0 senza
 toccare taskbar, AppBar o watchdog. Da un avvio pulito produce un report e
 screenshot in `artifacts/selftest/<timestamp>/` e controlla, con valori reali:
 
-- `Shell_TrayWnd`/`Shell_SecondaryTrayWnd` nascoste;
+- `Shell_TrayWnd`/`Shell_SecondaryTrayWnd` nascoste, trasparenti e non cliccabili, anche dopo che il test simula Explorer che rimostra la barra;
 - `ABM_NEW`/`ABM_SETPOS` e area di lavoro riservata (misurata con
   `SystemParametersInfo`);
 - barra a tutta larghezza e margine laterale esatto;
@@ -175,21 +183,22 @@ Esistono due famiglie di soluzioni.
 | Patch di Explorer | StartAllBack, ExplorerPatcher, mod di Windhawk | Iniettano codice o stili XAML in `explorer.exe` e ridisegnano `Shell_TrayWnd` dall'interno | Si rompe a ogni aggiornamento di Windows, richiede injection e può interferire con Start, ricerca e sicurezza |
 | Barra separata + shell nascosta | RetroBar, dock e barre AppBar come Nebula | Un processo proprio crea la barra, nasconde `Shell_TrayWnd` e le `Shell_SecondaryTrayWnd` e riserva il bordo con l'API AppBar | Va gestito il riavvio di Explorer, la visibilità della barra nativa e il ripristino dopo un crash |
 
-Nebula usa la seconda famiglia: nessuna iniezione, nessun file di sistema modificato, nessun privilegio di amministratore. RetroBar, la sostituzione open source più diffusa, fa lo stesso e nelle sue note dichiara che gli aggiornamenti recenti di Windows 11 possono rendere più difficile nascondere la barra nativa: è la conferma che il punto critico non è disegnare la barra, ma **restare proprietari del bordo** mentre la shell cambia sotto.
+Nebula usa la seconda famiglia: nessuna iniezione, nessun file di sistema modificato, sessione elevata dalla 1.15.0. RetroBar, la sostituzione open source più diffusa, fa lo stesso e nelle sue note dichiara che gli aggiornamenti recenti di Windows 11 possono rendere più difficile nascondere la barra nativa: è la conferma che il punto critico non è disegnare la barra, ma **restare proprietari del bordo** mentre la shell cambia sotto. Per questo Nebula non si affida al solo `ShowWindow(SW_HIDE)`: la barra nativa viene anche resa trasparente e non cliccabile, una tecnica usata anche da altri sostituti open source per Windows 11.
 
 ### Cosa rende affidabile la sostituzione
 
 1. **AppBar completa, non solo una finestra sopra la barra.** `ABM_NEW`, `ABM_QUERYPOS` e `ABM_SETPOS` riservano la striscia; la verifica legge `rcWork` con `GetMonitorInfo`, perché `ABM_SETPOS` può rispondere "ok" senza aver davvero cambiato l'area di lavoro.
 2. **Protocollo di notifica.** Microsoft chiede di rispondere ad `ABN_POSCHANGED` con una nuova coppia `ABM_QUERYPOS`/`ABM_SETPOS` e di inviare `ABM_ACTIVATE` su `WM_ACTIVATE` e `ABM_WINDOWPOSCHANGED` su `WM_WINDOWPOSCHANGED`. Senza queste risposte un'altra AppBar sullo stesso bordo può far perdere la prenotazione.
-3. **Riavvio di Explorer.** `Shell_TrayWnd` viene distrutta e ricreata: la registrazione AppBar muore con la vecchia shell e la barra nativa ricompare. Nebula ascolta il messaggio broadcast `TaskbarCreated` e, indipendentemente da quello, confronta l'HWND a ogni tick del guard: sulla nuova barra rimette `ABS_AUTOHIDE`, la nasconde e lascia che la dock riregistri l'AppBar.
+3. **Riavvio di Explorer.** `Shell_TrayWnd` viene distrutta e ricreata: la registrazione AppBar muore con la vecchia shell e la barra nativa ricompare. Nebula ascolta il messaggio broadcast `TaskbarCreated` e, indipendentemente da quello, confronta l'HWND a ogni tick del guard: sulla nuova barra rimette `ABS_AUTOHIDE`, la rende trasparente e la nasconde, e lascia che la dock riregistri l'AppBar.
 4. **Auto-hide della barra nativa.** `ABM_SETSTATE` con `ABS_AUTOHIDE` toglie alla barra nativa la striscia riservata, così non compete con quella di Nebula. Lo stato viene riasserito nella scansione completa ogni quattro secondi, perché Explorer può ripristinarlo.
-5. **Hook + timer.** `EVENT_OBJECT_SHOW` nasconde subito la barra nativa quando la shell la mostra (hover sul bordo, riavvio di Explorer); un guard da un secondo e una scansione completa ogni quattro secondi coprono i casi in cui l'evento non arrivi e i monitor secondari.
-6. **Watchdog e stato pendente.** `Nebula.Watchdog.exe` ripristina la barra nativa se il processo muore; `taskbar.pending` dice al watchdog quale sessione possiede la barra. Il preflight impedisce di nasconderla se il watchdog o lo stato non sono disponibili.
-7. **Un solo proprietario.** Un mutex impedisce a due istanze di contendersi AppBar, bordo e watchdog; due barre sullo stesso bordo si sposterebbero a vicenda.
+5. **Doppio strato invisibile.** `WS_EX_LAYERED` con alpha 0 e `WS_EX_TRANSPARENT` rende la barra nativa invisibile e non cliccabile anche se Explorer riesce a rimostrarla. Nebula verifica la presenza dello stile (non solo `IsWindowVisible`) e lo riapplica se Explorer lo azzera.
+6. **Hook + timer.** `EVENT_OBJECT_SHOW` rende subito trasparente e nasconde la barra nativa quando la shell la mostra (hover sul bordo, riavvio di Explorer); un guard da un secondo e una scansione completa ogni quattro secondi coprono i casi in cui l'evento non arrivi e i monitor secondari.
+7. **Watchdog e stato pendente.** `Nebula.Watchdog.exe` ripristina la barra nativa se il processo muore; `taskbar.pending` dice al watchdog quale sessione possiede la barra. Il watchdog toglie prima lo stile trasparente, poi mostra la barra, su tutti i monitor. Il preflight impedisce di nasconderla se il watchdog o lo stato non sono disponibili.
+8. **Un solo proprietario.** Un mutex impedisce a due istanze di contendersi AppBar, bordo e watchdog; due barre sullo stesso bordo si sposterebbero a vicenda.
 
 ### Cosa non si può garantire
 
-- Durante il riavvio di Explorer la barra nativa può comparire per meno di un tick (circa un secondo) prima di essere richiusa: la finestra la crea la shell, non Nebula.
+- Durante il riavvio di Explorer la nuova barra nativa può esistere per qualche istante prima che l'hook o la guardia la rendano trasparente: la finestra la crea la shell, non Nebula. Lo strato trasparente resta attivo finché Nebula è in esecuzione, quindi anche in quel caso non diventa visibile o cliccabile.
 - Start, ricerca, centro notifiche e flyout restano di Windows; Nebula li apre tramite scorciatoie o superfici proprie.
 - Se un altro programma registra un'AppBar sullo stesso bordo, Windows può spostare o ridurre la striscia; Nebula segue il rettangolo concesso e riprova.
 - Le patch di Explorer possono convivere male con una barra separata: meglio usare una sola soluzione per volta.

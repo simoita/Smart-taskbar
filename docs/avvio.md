@@ -45,6 +45,8 @@ Se Nebula è già in esecuzione, il comando riapre la finestra dello studio dell
 
 Nella dock, il tasto destro su un'app apre il menu per fissarla o rimuoverla. Le app fissate restano dopo il riavvio. Il tasto destro su un punto vuoto apre anche **Raggruppa finestre in schede…**.
 
+Il **tasto Windows** apre il pannello Start di Nebula al centro dello schermo dove si sta lavorando. Il pannello è sempre in primo piano, anche sopra un'applicazione *topmost*: all'apertura viene riportato in cima e riceve subito il fuoco della tastiera. L'ingresso è una dissolvenza breve con una piccola salita e scala, senza rimbalzi; `Esc` o un secondo tocco del tasto Windows lo chiude.
+
 ## Widget e controlli rapidi
 
 Apri il widget con l'icona **Widget** nella dock, con `Ctrl+Alt+W`, oppure da **Studio → Widget → Apri pannello widget**. Il pannello mostra la striscia dei widget scelti dal catalogo, oltre a orologio, data, statistiche CPU/RAM, batteria se presente e un grafico CPU. Ogni elemento ha un interruttore nella pagina **Widget**.

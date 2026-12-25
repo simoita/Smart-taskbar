@@ -8,7 +8,7 @@ Quando Nebula nasconde la taskbar nativa:
 
 1. scrive `%APPDATA%\Nebula\taskbar.pending` con un GUID di sessione e lo stato originale della taskbar;
 2. avvia `Nebula.Watchdog.exe` accanto a `Nebula.exe`;
-3. imposta la taskbar nativa in auto-hide, nasconde `Shell_TrayWnd` e tutte le `Shell_SecondaryTrayWnd` e installa un hook `EVENT_OBJECT_SHOW` che la richiude subito se Explorer la mostra;
+3. imposta la taskbar nativa in auto-hide, la rende trasparente e non cliccabile (layered con alpha 0 e `WS_EX_TRANSPARENT`), nasconde `Shell_TrayWnd` e tutte le `Shell_SecondaryTrayWnd` e installa un hook `EVENT_OBJECT_SHOW` che la rende di nuovo invisibile se Explorer la mostra;
 4. registra la barra come AppBar di Windows, così l'area di lavoro tiene conto dello spazio occupato;
 5. il watchdog attende la fine del processo Nebula.
 
@@ -16,8 +16,8 @@ Quando viene creato un gruppo di schede, Nebula scrive anche `%APPDATA%\Nebula\t
 
 Alla fine del processo:
 
-- **uscita normale:** Nebula ha già mostrato la taskbar visibile e rimosso il file pendente; il watchdog non trova nulla da fare e termina;
-- **crash o `taskkill /F`:** il file pendente appartiene alla sessione del processo morto; il watchdog ripristina prima le finestre di `tabs.pending` (verificando che siano davvero visibili), poi la taskbar e termina. Non serve rilanciare Nebula.
+- **uscita normale:** Nebula toglie lo stile trasparente, mostra la taskbar visibile e rimuove il file pendente; il watchdog non trova nulla da fare e termina;
+- **crash o `taskkill /F`:** il file pendente appartiene alla sessione del processo morto; il watchdog ripristina prima le finestre di `tabs.pending` (verificando che siano davvero visibili), poi toglie lo stile trasparente e mostra la taskbar su tutti i monitor, e termina. Non serve rilanciare Nebula.
 
 Il watchdog agisce solo sul file della propria sessione: non tocca la taskbar di altre istanze o sessioni.
 

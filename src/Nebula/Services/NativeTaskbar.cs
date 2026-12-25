@@ -92,9 +92,9 @@ public sealed class NativeTaskbarController
         SetState(AbsAutoHide);
         HideTray();
 
-        if (!TrayHidden())
+        if (!TraySecured())
         {
-            Log.Write("Taskbar replacement failed verification: a shell bar is still visible; restoring.");
+            Log.Write("Taskbar replacement failed verification: a shell bar is still visible or not invisible; restoring.");
             Restore();
             return false;
         }
@@ -141,7 +141,7 @@ public sealed class NativeTaskbarController
 
             SetState(AbsAutoHide);
             HideTray();
-            if (!TrayHidden())
+            if (!TraySecured())
             {
                 Log.Write("Taskbar guard lost the new shell bar; restoring.");
                 Restore();
@@ -149,14 +149,16 @@ public sealed class NativeTaskbarController
                 return;
             }
 
-            Log.Write("Explorer restarted: native taskbar re-hidden and auto-hide re-asserted.");
+            Log.Write("Explorer restarted: native taskbar made invisible again and auto-hide re-asserted.");
             return;
         }
 
-        // The WinEvent hook hides a bar as soon as Explorer shows it. The timer is
-        // only the safety net, so most ticks do one cheap lookup; the full sweep
-        // that covers secondary monitors and re-asserts the shell state runs every
-        // four seconds.
+        // Ogni tick: se Explorer ha rimostrato la barra o le ha tolto lo stile
+        // invisibile, la rimettiamo a posto subito. Il controllo completo di
+        // tutte le barre e dell'auto-hide resta ogni quattro tick.
+        if (!TraySecured(primaryOnly: true))
+            SecureTrays(primaryOnly: true);
+
         _protectionTicks++;
         if (_protectionTicks % FullSweepTicks == 0)
         {
@@ -164,16 +166,13 @@ public sealed class NativeTaskbarController
                 SetState(AbsAutoHide);
 
             HideTray();
-            if (!TrayHidden())
+            if (!TraySecured())
             {
-                Log.Write("Taskbar guard could not keep every shell bar hidden; restoring.");
+                Log.Write("Taskbar guard could not keep every shell bar hidden and invisible; restoring.");
                 Restore();
                 ProtectionLost?.Invoke();
             }
-            return;
         }
-
-        HidePrimaryTrayIfVisible();
     }
 
     public void Restore()
@@ -186,9 +185,10 @@ public sealed class NativeTaskbarController
         RemoveHideHook();
         IsApplied = false;
         _canHide = false;
-        ShowTray();
         // Never restore into auto-hide: the user must get a visible bar back.
+        // The state goes first, then every bar is unghosted and shown.
         SetState(OriginalState & AbsAlwaysOnTop);
+        ShowTray();
         TryDelete(StateFile);
         Log.Write("Native taskbar restored.");
     }
@@ -218,6 +218,24 @@ public sealed class NativeTaskbarController
         try
         {
             return TrayWindows().Any(NativeMethods.IsWindowVisible);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// True when every shell bar has the layered, fully transparent and
+    /// click-through style. This is the durable layer of the replacement: even
+    /// if Explorer shows its bar again, the user cannot see or click it.
+    /// </summary>
+    public static bool AllTraysGhosted()
+    {
+        try
+        {
+            List<IntPtr> trays = TrayWindows();
+            return trays.Count > 0 && trays.All(IsGhosted);
         }
         catch
         {
@@ -258,18 +276,6 @@ public sealed class NativeTaskbarController
         catch (Exception ex)
         {
             reason = "Stato di recupero non scrivibile: " + ex.Message;
-            return false;
-        }
-    }
-
-    private static bool TrayHidden()
-    {
-        try
-        {
-            return TrayWindows().All(tray => !NativeMethods.IsWindowVisible(tray));
-        }
-        catch
-        {
             return false;
         }
     }
@@ -336,7 +342,7 @@ public sealed class NativeTaskbarController
         IsApplied = true;
         SetState(AbsAutoHide);
         HideTray();
-        if (!TrayHidden())
+        if (!TraySecured())
         {
             Log.Write("Taskbar protection verification failed; restoring.");
             Restore();
@@ -389,6 +395,9 @@ public sealed class NativeTaskbarController
             !string.Equals(className, "Shell_SecondaryTrayWnd", StringComparison.Ordinal))
             return;
 
+        // Prima la rendiamo trasparente e non cliccabile, poi la nascondiamo:
+        // se Explorer la rimostra, resta comunque invisibile.
+        GhostTray(hwnd);
         NativeMethods.ShowWindow(hwnd, NativeMethods.SW_HIDE);
     }
 
@@ -481,17 +490,141 @@ public sealed class NativeTaskbarController
         };
     }
 
-    private static void HidePrimaryTrayIfVisible()
+    /// <summary>
+    /// True when every shell bar is hidden AND ghosted. The old check only
+    /// looked at IsWindowVisible: Explorer on Windows 11 can show its bar again
+    /// seconds later, so "hidden right now" was not a durable guarantee.
+    /// </summary>
+    private static bool TraySecured(bool primaryOnly = false)
     {
         try
         {
-            IntPtr primary = NativeMethods.FindWindow("Shell_TrayWnd", null);
-            if (primary != IntPtr.Zero && NativeMethods.IsWindowVisible(primary))
-                NativeMethods.ShowWindow(primary, NativeMethods.SW_HIDE);
+            if (primaryOnly)
+            {
+                IntPtr primary = NativeMethods.FindWindow("Shell_TrayWnd", null);
+                return primary != IntPtr.Zero && IsGhosted(primary) &&
+                       !NativeMethods.IsWindowVisible(primary);
+            }
+
+            List<IntPtr> trays = TrayWindows();
+            return trays.Count > 0 && trays.All(tray =>
+                IsGhosted(tray) && !NativeMethods.IsWindowVisible(tray));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Applies both layers to every bar (or just the primary one): invisible
+    /// and click-through through the layered style, then hidden.
+    /// </summary>
+    private static void SecureTrays(bool primaryOnly = false)
+    {
+        try
+        {
+            if (primaryOnly)
+            {
+                IntPtr primary = NativeMethods.FindWindow("Shell_TrayWnd", null);
+                if (primary == IntPtr.Zero)
+                    return;
+
+                if (!IsGhosted(primary))
+                    GhostTray(primary);
+                if (NativeMethods.IsWindowVisible(primary))
+                    NativeMethods.ShowWindow(primary, NativeMethods.SW_HIDE);
+                return;
+            }
+
+            HideTray();
         }
         catch (Exception ex)
         {
-            Log.Write("Taskbar hide failed: " + ex.Message);
+            Log.Write("Taskbar secure failed: " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Renders Explorer's taskbar invisible and click-through: WS_EX_LAYERED
+    /// with zero alpha plus WS_EX_TRANSPARENT. ShowWindow(SW_HIDE) alone is
+    /// undone by Explorer on Windows 11 too often to be permanent.
+    /// </summary>
+    private static bool GhostTray(IntPtr hwnd)
+    {
+        try
+        {
+            if (hwnd == IntPtr.Zero || !NativeMethods.IsWindow(hwnd))
+                return false;
+
+            long style = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE).ToInt64();
+            long ghostStyle = style | NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TRANSPARENT;
+            if (style != ghostStyle)
+                NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)ghostStyle);
+
+            if (!NativeMethods.SetLayeredWindowAttributes(hwnd, 0, 0, NativeMethods.LWA_ALPHA))
+            {
+                Log.Write("Taskbar ghost failed: error " + Marshal.GetLastWin32Error());
+                return false;
+            }
+
+            return IsGhosted(hwnd);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Taskbar ghost failed: " + ex.Message);
+            return false;
+        }
+    }
+
+    private static bool IsGhosted(IntPtr hwnd)
+    {
+        try
+        {
+            if (hwnd == IntPtr.Zero || !NativeMethods.IsWindow(hwnd))
+                return false;
+
+            long style = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE).ToInt64();
+            const long ghost = NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TRANSPARENT;
+            if ((style & ghost) != ghost)
+                return false;
+
+            if (!NativeMethods.GetLayeredWindowAttributes(hwnd, out _, out byte alpha, out uint flags))
+                return false;
+
+            return alpha == 0 && (flags & NativeMethods.LWA_ALPHA) != 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void UnghostTray(IntPtr hwnd)
+    {
+        try
+        {
+            if (hwnd == IntPtr.Zero || !NativeMethods.IsWindow(hwnd))
+                return;
+
+            long style = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE).ToInt64();
+            const long ghost = NativeMethods.WS_EX_LAYERED | NativeMethods.WS_EX_TRANSPARENT;
+            if ((style & ghost) == 0)
+                return;
+
+            NativeMethods.SetLayeredWindowAttributes(hwnd, 0, 255, NativeMethods.LWA_ALPHA);
+            NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)(style & ~ghost));
+
+            // Clearing WS_EX_LAYERED needs a frame-change notification so DWM
+            // flushes the cached layered style and repaints the bar.
+            NativeMethods.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOZORDER |
+                NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_FRAMECHANGED |
+                NativeMethods.SWP_ASYNCWINDOWPOS);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Taskbar unghost failed: " + ex.Message);
         }
     }
 
@@ -500,7 +633,10 @@ public sealed class NativeTaskbarController
         try
         {
             foreach (IntPtr tray in TrayWindows())
+            {
+                GhostTray(tray);
                 NativeMethods.ShowWindow(tray, NativeMethods.SW_HIDE);
+            }
         }
         catch (Exception ex)
         {
@@ -513,7 +649,10 @@ public sealed class NativeTaskbarController
         try
         {
             foreach (IntPtr tray in TrayWindows())
+            {
+                UnghostTray(tray);
                 NativeMethods.ShowWindow(tray, NativeMethods.SW_SHOW);
+            }
         }
         catch (Exception ex)
         {

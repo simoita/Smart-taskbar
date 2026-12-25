@@ -19,6 +19,16 @@ internal static class Program
     private const int SwShow = 5;
     private const uint AbmSetState = 0x0000000A;
     private const uint AbsAlwaysOnTop = 0x00000002;
+    private const int GwlExStyle = -20;
+    private const int WsExLayered = 0x00080000;
+    private const int WsExTransparent = 0x00000020;
+    private const uint LwaAlpha = 0x00000002;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
+    private const uint SwpFrameChanged = 0x0020;
+    private const uint SwpAsyncWindowPos = 0x4000;
 
     private static readonly string StateDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nebula");
@@ -245,16 +255,62 @@ internal static class Program
     {
         for (int attempt = 0; attempt < 24; attempt++)
         {
-            IntPtr tray = FindWindow("Shell_TrayWnd", null);
-            if (tray != IntPtr.Zero)
+            List<IntPtr> trays = TrayWindows();
+            int restored = 0;
+            foreach (IntPtr tray in trays)
             {
+                // La barra può essere ancora "fantasma" (layered, alpha 0,
+                // click-through): prima si rimette normale, poi si mostra.
+                Unghost(tray);
                 ShowWindow(tray, SwShow);
                 SetState(tray, state);
                 if (IsWindowVisible(tray))
-                    return;
+                    restored++;
             }
 
+            if (trays.Count > 0 && restored == trays.Count)
+                return;
+
             Thread.Sleep(125);
+        }
+    }
+
+    private static List<IntPtr> TrayWindows()
+    {
+        var handles = new List<IntPtr>();
+        IntPtr primary = FindWindow("Shell_TrayWnd", null);
+        if (primary != IntPtr.Zero)
+            handles.Add(primary);
+
+        EnumWindows((handle, _) =>
+        {
+            var name = new StringBuilder(64);
+            GetClassName(handle, name, name.Capacity);
+            if (string.Equals(name.ToString(), "Shell_SecondaryTrayWnd", StringComparison.Ordinal))
+                handles.Add(handle);
+            return true;
+        }, IntPtr.Zero);
+
+        return handles;
+    }
+
+    private static void Unghost(IntPtr tray)
+    {
+        try
+        {
+            long style = GetWindowLongPtr(tray, GwlExStyle).ToInt64();
+            if ((style & (WsExLayered | WsExTransparent)) == 0)
+                return;
+
+            SetLayeredWindowAttributes(tray, 0, 255, LwaAlpha);
+            SetWindowLongPtr(tray, GwlExStyle, (IntPtr)(style & ~(WsExLayered | WsExTransparent)));
+            SetWindowPos(tray, IntPtr.Zero, 0, 0, 0, 0,
+                SwpNoSize | SwpNoMove | SwpNoZOrder | SwpNoActivate |
+                SwpFrameChanged | SwpAsyncWindowPos);
+        }
+        catch
+        {
+            // Best effort: the show attempt below is still made.
         }
     }
 
@@ -366,6 +422,27 @@ internal static class Program
 
     [DllImport("user32.dll")]
     private static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, StringBuilder className, int maxCount);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetLayeredWindowAttributes(IntPtr hWnd, uint crKey, byte bAlpha, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
+        int x, int y, int cx, int cy, uint flags);
+
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPlacement(IntPtr hWnd, ref WindowPlacement placement);

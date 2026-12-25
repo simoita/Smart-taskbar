@@ -285,9 +285,12 @@ public partial class DockWindow : Window
         if (_taskbarCreatedMessage != 0 && msg == (int)_taskbarCreatedMessage)
         {
             // Explorer restarted: the AppBar registration died with it. Re-arm
-            // the reservation on the new shell.
+            // the reservation on the new shell and re-secure the new native
+            // taskbar right away, without waiting for the next guard tick.
             _appBar.Remove();
             Dispatcher.InvokeAsync(UpdateAppBar, DispatcherPriority.Background);
+            Dispatcher.InvokeAsync(() => App.Instance?.Taskbar.EnsureProtection(),
+                DispatcherPriority.Background);
         }
 
         if (msg == WmDisplayChange)

@@ -4,10 +4,12 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Nebula.Interop;
+using Nebula.Models;
 using Nebula.Services;
 using Nebula.Utilities;
 
@@ -47,6 +49,7 @@ public partial class StartPanelWindow : Window
     private readonly ObservableCollection<StartTile> _recent = new();
     private readonly ObservableCollection<AppEntry> _results = new();
     private readonly DispatcherTimer _searchTimer;
+    private readonly DispatcherTimer _introTimer;
     private readonly List<AppEntry> _quick = new();
     private string _quickQuery = "\u0000";
     private int _searchVersion;
@@ -78,6 +81,23 @@ public partial class StartPanelWindow : Window
             RefreshResults();
         };
 
+        // Rete di sicurezza: se la finestra non riceve OnActivated (per esempio
+        // perché un'altra app è in primo piano), l'ingresso parte lo stesso e il
+        // pannello non resta trasparente dietro le altre finestre.
+        _introTimer = new DispatcherTimer(DispatcherPriority.Input)
+        {
+            Interval = TimeSpan.FromMilliseconds(70)
+        };
+        _introTimer.Tick += (_, _) =>
+        {
+            _introTimer.Stop();
+            if (!IsVisible)
+                return;
+
+            BringToFront();
+            BeginIntro();
+        };
+
         Loaded += OnLoaded;
         Closed += OnClosed;
 
@@ -97,6 +117,7 @@ public partial class StartPanelWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         _searchTimer.Stop();
+        _introTimer.Stop();
         if (App.Instance is { } app)
         {
             if (app.Catalog is not null)
@@ -288,6 +309,8 @@ public partial class StartPanelWindow : Window
         if (App.Instance?.Catalog is { } catalog)
             catalog.LoadAsync();
         FocusSearch();
+        BringToFront();
+        BeginIntro();
     }
 
     protected override void OnActivated(EventArgs e)
@@ -297,13 +320,71 @@ public partial class StartPanelWindow : Window
         // Il pannello è riusato: a ogni apertura torna subito in mano alla
         // ricerca, prima che parta qualsiasi animazione.
         FocusSearch();
+        BeginIntro();
+    }
 
-        if (!_introPending)
+    /// <summary>Fa partire l'ingresso una volta sola, appena il pannello è visibile.</summary>
+    public void BeginIntro()
+    {
+        if (!_introPending || !IsVisible)
             return;
 
         _introPending = false;
+        _introTimer.Stop();
         AnimateIn();
-        Dispatcher.InvokeAsync(AnimateTiles, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>
+    /// Porta il pannello sopra ogni altra finestra, anche su un'altra finestra
+    /// topmost, e gli ridà il fuoco della tastiera. Il pannello è Topmost in
+    /// XAML, ma tra finestre topmost vince l'ultima portata in cima: senza questo
+    /// passaggio poteva aprirsi dietro la dock o dietro un'app sempre in primo
+    /// piano.
+    /// </summary>
+    public void BringToFront()
+    {
+        if (!IsVisible)
+            return;
+
+        try
+        {
+            Topmost = true;
+            IntPtr handle = new WindowInteropHelper(this).Handle;
+            if (handle != IntPtr.Zero)
+            {
+                NativeMethods.SetWindowPos(handle, new IntPtr(NativeMethods.HWND_TOPMOST),
+                    0, 0, 0, 0,
+                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_SHOWWINDOW);
+                WindowAccess.ForceForeground(handle);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Start panel front request failed: " + ex.Message);
+        }
+
+        Activate();
+        FocusSearch();
+    }
+
+    /// <summary>Centra il pannello sullo schermo dove si sta lavorando.</summary>
+    private void PositionPanel()
+    {
+        try
+        {
+            Rect work = ScreenGeometry.WorkAreaDip(ScreenGeometry.ActiveScreen());
+            if (work.Width < 4 || work.Height < 4)
+                return;
+
+            const double width = 790;
+            const double height = 640;
+            Left = work.Left + Math.Max(0, (work.Width - width) / 2);
+            Top = work.Top + Math.Max(0, (work.Height - height) / 2);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Start panel placement failed: " + ex.Message);
+        }
     }
 
     /// <summary>Porta il cursore nella ricerca, con il caret in fondo al testo.</summary>
@@ -336,60 +417,72 @@ public partial class StartPanelWindow : Window
         ResultsView.Visibility = Visibility.Collapsed;
         SearchPlaceholder.Visibility = Visibility.Visible;
 
+        // Azzera animazioni e trascinamento della volta precedente: il pannello
+        // torna sempre al centro dello schermo attivo, senza salti.
+        StopIntro();
+        PanelDragShift.X = 0;
+        PanelDragShift.Y = 0;
+        PositionPanel();
         Panel.Opacity = 0;
-        PanelShift.Y = 34;
+        PanelShift.Y = 18;
+        PanelScale.ScaleX = 0.985;
+        PanelScale.ScaleY = 0.985;
         _introPending = true;
+        _introTimer.Start();
     }
 
     private void AnimateIn()
     {
-        if (App.Instance?.Settings.AnimationsEnabled == false)
+        AppSettings? settings = null;
+        try
+        {
+            settings = App.Instance?.Settings;
+        }
+        catch
+        {
+            // Durante il selftest il profilo può non essere ancora pronto.
+        }
+
+        if (settings?.AnimationsEnabled == false)
         {
             Panel.Opacity = 1;
             PanelShift.Y = 0;
+            PanelScale.ScaleX = 1;
+            PanelScale.ScaleY = 1;
             return;
         }
 
-        double speed = Math.Clamp(App.Instance?.Settings.AnimationSpeed ?? 1, 0.5, 2);
+        double speed = Math.Clamp(settings?.AnimationSpeed ?? 1, 0.5, 2);
+        var outEase = new QuinticEase { EasingMode = EasingMode.EaseOut };
+
+        // Ingresso unico e senza rimbalzi: dissolvenza di 150 ms, salita breve
+        // di 18 px e scala da 0,985 a 1. Prima il pannello faceva un'overshoot
+        // con BackEase e poi ogni icona partiva in ritardo, a scatti.
         Panel.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(210 / speed))
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150 / speed))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
             });
         PanelShift.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(34, 0, TimeSpan.FromMilliseconds(260 / speed))
+            new DoubleAnimation(18, 0, TimeSpan.FromMilliseconds(230 / speed))
             {
-                EasingFunction = new BackEase { Amplitude = 0.22, EasingMode = EasingMode.EaseOut }
+                EasingFunction = outEase
             });
+        var scale = new DoubleAnimation(0.985, 1, TimeSpan.FromMilliseconds(230 / speed))
+        {
+            EasingFunction = outEase
+        };
+        PanelScale.BeginAnimation(ScaleTransform.ScaleXProperty, scale);
+        PanelScale.BeginAnimation(ScaleTransform.ScaleYProperty, scale);
     }
 
-    private void AnimateTiles()
+    private void StopIntro()
     {
-        if (App.Instance?.Settings.AnimationsEnabled == false)
-            return;
-
-        double speed = Math.Clamp(App.Instance?.Settings.AnimationSpeed ?? 1, 0.5, 2);
-        for (int index = 0; index < _pinned.Count; index++)
-        {
-            if (PinnedItems.ItemContainerGenerator.ContainerFromIndex(index) is not FrameworkElement tile)
-                continue;
-
-            tile.Opacity = 0;
-            var shift = new TranslateTransform(0, 14);
-            tile.RenderTransform = shift;
-            tile.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(210 / speed))
-                {
-                    BeginTime = TimeSpan.FromMilliseconds(35 * index / speed),
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-                });
-            shift.BeginAnimation(TranslateTransform.YProperty,
-                new DoubleAnimation(14, 0, TimeSpan.FromMilliseconds(260 / speed))
-                {
-                    BeginTime = TimeSpan.FromMilliseconds(35 * index / speed),
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-                });
-        }
+        _introTimer.Stop();
+        Panel.BeginAnimation(OpacityProperty, null);
+        PanelShift.BeginAnimation(TranslateTransform.YProperty, null);
+        PanelScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        PanelScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
     }
 
     private void OnSearchChanged(object sender, TextChangedEventArgs e)
@@ -807,6 +900,7 @@ public partial class StartPanelWindow : Window
             return;
 
         _closing = true;
+        _introTimer.Stop();
         Hide();
     }
 

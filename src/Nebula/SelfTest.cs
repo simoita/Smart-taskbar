@@ -162,6 +162,28 @@ public partial class App
             Add(checks, "taskbar.native.hidden_all_monitors", hidden,
                 $"AnyTrayVisible={NativeTaskbarController.AnyTrayVisible()}");
 
+            // La barra nativa non è solo nascosta: è anche trasparente e non
+            // cliccabile, così Explorer non può farla ricomparire davvero.
+            bool ghosted = NativeTaskbarController.AllTraysGhosted();
+            Add(checks, "taskbar.native.invisible_clickthrough", ghosted,
+                $"AllTraysGhosted={ghosted}");
+
+            // Simula Explorer che rimostra la barra: la guardia deve renderla di
+            // nuovo invisibile senza far cadere la sostituzione.
+            IntPtr primaryTray = NativeMethods.FindWindow("Shell_TrayWnd", null);
+            if (primaryTray != IntPtr.Zero)
+            {
+                NativeMethods.ShowWindow(primaryTray, NativeMethods.SW_SHOW);
+                await Task.Delay(220);
+                native.EnsureProtection();
+                await Task.Delay(120);
+            }
+            bool reshowHidden = !NativeTaskbarController.AnyTrayVisible() &&
+                                NativeTaskbarController.AllTraysGhosted();
+            Add(checks, "taskbar.native.reshow_rehidden", reshowHidden && native.IsApplied,
+                $"AnyTrayVisible={NativeTaskbarController.AnyTrayVisible()}; " +
+                $"AllTraysGhosted={NativeTaskbarController.AllTraysGhosted()}; applied={native.IsApplied}");
+
             // L'ingresso della barra è animato: parte oltre il bordo e sale al
             // suo posto. Va osservato con le animazioni attive, non con la
             // scorciatoia che il resto del test usa per essere deterministico.
@@ -867,11 +889,14 @@ public partial class App
                 {
                     startProbe.PrepareForOpen();
                     startProbe.Show();
-                    startProbe.Activate();
+                    startProbe.BringToFront();
+                    startProbe.BeginIntro();
                     startProbe.FocusSearch();
-                    await Task.Delay(240);
+                    await Task.Delay(520);
                     bool startFocused = startProbe.SearchBox.IsKeyboardFocusWithin ||
                                         Keyboard.FocusedElement == startProbe.SearchBox;
+                    await WaitUntilAsync(() => startProbe.Panel.Opacity >= 0.99, 2000);
+                    bool startIntroDone = startProbe.Panel.Opacity >= 0.99;
 
                     startProbe.SearchBox.Text = "prova";
                     startProbe.Dismiss();
@@ -887,6 +912,8 @@ public partial class App
                         startFocused && startHidden && startCleared && startReopened,
                         $"focused={startFocused}; hiddenReusable={startHidden}; " +
                         $"cleared={startCleared}; reopened={startReopened}");
+                    Add(checks, "start.topmost", startProbe.Topmost && startIntroDone,
+                        $"topmost={startProbe.Topmost}; opacity={startProbe.Panel.Opacity:0.00}");
                 }
                 finally
                 {

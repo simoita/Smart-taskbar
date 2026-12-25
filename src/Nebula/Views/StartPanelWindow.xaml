@@ -5,8 +5,8 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Nebula Start" WindowStyle="None" AllowsTransparency="False"
         Background="{DynamicResource C.Bg}"
-        ShowInTaskbar="True" ResizeMode="NoResize"
-        WindowStartupLocation="CenterScreen" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
+        WindowStartupLocation="Manual" UseLayoutRounding="True" SnapsToDevicePixels="True"
         SizeToContent="WidthAndHeight"
         FontFamily="Segoe UI Variable Text, Segoe UI"
         PreviewKeyDown="OnPreviewKeyDown">
@@ -60,7 +60,8 @@
             <Border.RenderTransform>
                 <TransformGroup>
                     <TranslateTransform x:Name="PanelDragShift" />
-                    <TranslateTransform x:Name="PanelShift" Y="34" />
+                    <TranslateTransform x:Name="PanelShift" Y="18" />
+                    <ScaleTransform x:Name="PanelScale" ScaleX="1" ScaleY="1" />
                 </TransformGroup>
             </Border.RenderTransform>
             <Border.Effect>
