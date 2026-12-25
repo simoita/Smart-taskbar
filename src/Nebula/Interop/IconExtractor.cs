@@ -11,6 +11,7 @@ namespace Nebula.Interop;
 internal static class IconExtractor
 {
     private static readonly object Gate = new();
+    private const int MaxCachedIcons = 96;
     private static readonly Dictionary<string, ImageSource?> Cache = new(StringComparer.OrdinalIgnoreCase);
 
     [StructLayout(LayoutKind.Sequential)]
@@ -121,7 +122,13 @@ internal static class IconExtractor
         if (icon is not null)
         {
             lock (Gate)
+            {
+                // Ogni icona 128×128 pesa decine di KB: la cache non deve
+                // crescere senza limite se l'utente sfoglia molti programmi.
+                if (Cache.Count >= MaxCachedIcons)
+                    Cache.Clear();
                 Cache[location] = icon;
+            }
         }
 
         return icon;

@@ -40,6 +40,7 @@ public partial class App : Application
     private DispatcherTimer? _trackerTimer;
     private DispatcherTimer? _taskbarGuard;
     private DispatcherTimer? _taskbarRetry;
+    private DispatcherTimer? _idleTrimTimer;
     private int _taskbarRetryAttempt;
     private const int TaskbarRetryLimit = 8;
     private CancellationTokenSource? _pipeCts;
@@ -226,9 +227,11 @@ public partial class App : Application
         Theme = new ThemeEngine(_store.Settings);
         Tracker = new WindowTracker();
         Monitor = new SystemMonitor();
+        // Catalogo app e indice dei file si costruiscono solo quando una ricerca
+        // o il pannello Start li aprono: all'avvio non servono a nessuno e
+        // pesavano decine di MB di oggetti e stringhe per tutta la sessione.
         Catalog = new AppCatalog();
         Files = new FileSearchService();
-        Files.StartLoadIfNeeded();
         Activities = new ActivityCenter(_store.Settings);
         Shelf = new FileShelf(Activities);
         Taskbar = new NativeTaskbarController();
@@ -251,8 +254,6 @@ public partial class App : Application
         _store.SaveNow();
 
         Settings.PropertyChanged += OnSettingChanged;
-
-        Catalog.LoadAsync();
 
         // The installer can enable autostart before the app has ever run. On the
         // first launch that choice must become the app setting instead of being
@@ -338,10 +339,19 @@ public partial class App : Application
         _tray = new TrayService(ShowSettings, ShowLauncher, ShowWidgets,
             ToggleDockVisibility, RestoreWindowsTaskbar, ExitApp);
 
-        // Il pannello Start si costruisce una volta sola, mentre l'utente non
-        // sta aspettando: al tasto Windows deve comparire e accettare testo
-        // senza il costo del primo layout.
-        Dispatcher.InvokeAsync(GetStartPanel, DispatcherPriority.ApplicationIdle);
+        // Dopo l'avvio, e poi a intervalli, restituisce a Windows le pagine non
+        // più usate quando nessun pannello è aperto: senza questo il working set
+        // resta al picco toccato da catalogo, indici e superfici WPF. Il pannello
+        // Start non viene più costruito in anticipo: nasce alla prima apertura e
+        // da lì resta riusabile, quindi a barra ferma non occupa nulla.
+        ScheduleTrim(6000, "startup");
+        _idleTrimTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(60)
+        };
+        _idleTrimTimer.Tick += (_, _) => TrimWorkingSet("periodic");
+        _idleTrimTimer.Start();
+        MemoryProbe.StartTimerFromEnvironment();
 
         // A swap that could not complete restarts this (old) build. Tell the user
         // why the version did not change instead of leaving the failure only in
@@ -954,7 +964,10 @@ public partial class App : Application
     {
         if (_startPanel is null)
         {
+            long started = Environment.TickCount64;
             _startPanel = new StartPanelWindow();
+            Log.Write($"Start panel ready in {Environment.TickCount64 - started} ms.");
+            _startPanel.Dismissed += () => ScheduleTrim(350, "start panel closed");
             _startPanel.Closed += (_, _) => _startPanel = null;
         }
 
@@ -1154,26 +1167,52 @@ public partial class App : Application
         Tracker.ActivateWindow(handle);
     }
 
-    private void TrimAfterPanelClosed()
+    private void TrimAfterPanelClosed() => ScheduleTrim(250, "surface closed");
+
+    // ApplicationIdle can starve while the dock animates. A one-shot timer at
+    // background priority runs after the closed window has left the visual tree.
+    private void ScheduleTrim(int delayMs, string reason)
     {
-        // ApplicationIdle can starve while the dock animates. A one-shot timer at
-        // background priority runs after the closed window has left the visual tree.
         var trim = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromMilliseconds(250)
+            Interval = TimeSpan.FromMilliseconds(Math.Max(1, delayMs))
         };
         trim.Tick += (_, _) =>
         {
             trim.Stop();
-            long before = GC.GetTotalMemory(false);
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-            long after = GC.GetTotalMemory(false);
-            Log.Write($"Surface memory trim: {(before / 1048576.0):N1} -> {(after / 1048576.0):N1} MB managed, " +
-                      $"windows={Application.Current.Windows.Count}.");
+            TrimWorkingSet(reason);
         };
         trim.Start();
+    }
+
+    /// <summary>A panel is open: its pixels must stay in memory until it closes.</summary>
+    private bool HasOpenPanel =>
+        _startPanel is { IsVisible: true } ||
+        _launcher is { IsVisible: true } ||
+        _widgets is { IsVisible: true } ||
+        _settingsWindow is { IsVisible: true } ||
+        _updatePrompt is { IsVisible: true } ||
+        _updateFailure is { IsVisible: true };
+
+    /// <summary>
+    /// Compacts the managed heap and gives the unused working-set pages back to
+    /// Windows. Skipped while a panel is open, so what the user is looking at is
+    /// never paged out; the dock keeps painting and faults back only the pages it
+    /// really touches.
+    /// </summary>
+    private void TrimWorkingSet(string reason)
+    {
+        if (HasOpenPanel)
+            return;
+
+        long before = GC.GetTotalMemory(false);
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        MemoryProbe.TrimWorkingSet();
+        Log.Write($"Memory trim ({reason}): managed {(before / 1048576.0):N1} -> {(GC.GetTotalMemory(false) / 1048576.0):N1} MB, " +
+                  $"windows={Application.Current.Windows.Count}" +
+                  (MemoryProbe.Enabled ? ", " + MemoryProbe.Snapshot("after") : "") + ".");
     }
 
     public void RunQuickAction(string actionId)

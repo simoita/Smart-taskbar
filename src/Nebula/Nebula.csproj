@@ -27,6 +27,12 @@
     <UpdateRepository Condition="'$(UpdateRepository)' == ''"></UpdateRepository>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Il GC compatta e restituisce prima la memoria gestita in eccesso, così
+         una barra ferma non tiene il picco dell'avvio (catalogo, indici). -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
+
   <PropertyGroup>
     <WatchdogProject>..\Nebula.Watchdog\Nebula.Watchdog.csproj</WatchdogProject>
     <WatchdogTargetFramework>net8.0-windows</WatchdogTargetFramework>

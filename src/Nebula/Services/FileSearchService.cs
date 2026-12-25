@@ -4,13 +4,13 @@ using System.Threading.Tasks;
 
 namespace Nebula.Services;
 
-public sealed record FileSearchResult(string Name, string Path, string Folder, long Size, DateTime Modified,
+public sealed record FileSearchResult(string Name, string Path, long Size, DateTime Modified,
     bool IsFolder = false)
 {
-    // Ranking touches every indexed file on each keystroke: lower-case the
-    // strings once when the index is built instead of thousands of times.
-    public string NameLower { get; } = Name.ToLowerInvariant();
-    public string FolderLower { get; } = Folder.ToLowerInvariant();
+    // La cartella si ricava dal percorso solo quando una voce va mostrata:
+    // salvarla (e salvarne la copia minuscola) per ogni file indicizzato costava
+    // megabyte di stringhe duplicate per un dato già contenuto in Path.
+    public string Folder => System.IO.Path.GetDirectoryName(Path) ?? "";
 
     public string SizeText => Size switch
     {
@@ -229,7 +229,6 @@ public sealed class FileSearchService
             results.Add(new FileSearchResult(
                 string.IsNullOrWhiteSpace(folder.Name) ? root : folder.Name,
                 folder.FullName,
-                folder.Parent?.FullName ?? root,
                 0,
                 folder.LastWriteTime,
                 true));
@@ -274,7 +273,6 @@ public sealed class FileSearchService
                 results.Add(new FileSearchResult(
                     child.Name,
                     child.FullName,
-                    directory,
                     child is FileInfo file ? file.Length : 0,
                     child.LastWriteTime,
                     child is DirectoryInfo));
@@ -299,24 +297,45 @@ public sealed class FileSearchService
         }
     }
 
+    // Confronti senza allocazioni: il nome e il percorso si leggono così come
+    // sono, senza copie minuscole precalcolate per ogni file dell'indice. Se il
+    // nome non contiene la query, una corrispondenza nel percorso viene per
+    // forza dalla cartella, che è un suo prefisso.
     private static int Rank(FileSearchResult file, string query)
     {
-        string name = file.NameLower;
-        if (name.StartsWith(query, StringComparison.Ordinal))
+        string name = file.Name;
+        if (name.StartsWith(query, StringComparison.OrdinalIgnoreCase))
             return 0;
-        if (name.Contains(' ') && name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                .Any(word => word.StartsWith(query, StringComparison.Ordinal)))
+        if (name.Contains(' ') && HasWordStartingWith(name, query))
             return 1;
-        if (name.Contains(query, StringComparison.Ordinal))
+        if (name.Contains(query, StringComparison.OrdinalIgnoreCase))
             return 2;
-        if (file.FolderLower.Contains(query, StringComparison.Ordinal))
+        if (file.Path.Contains(query, StringComparison.OrdinalIgnoreCase))
             return 3;
         return -1;
     }
 
+    private static bool HasWordStartingWith(string text, string query)
+    {
+        int index = 0;
+        while (index < text.Length)
+        {
+            while (index < text.Length && text[index] == ' ')
+                index++;
+            if (index >= text.Length)
+                break;
+            if (text.AsSpan(index).StartsWith(query, StringComparison.OrdinalIgnoreCase))
+                return true;
+            while (index < text.Length && text[index] != ' ')
+                index++;
+        }
+
+        return false;
+    }
+
     private static List<FileSearchResult> Scan()
     {
-        var results = new List<FileSearchResult>(20000);
+        var results = new List<FileSearchResult>(6000);
         var queue = new Queue<(string Directory, int Depth)>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -369,7 +388,7 @@ public sealed class FileSearchService
                             continue;
 
                         results.Add(new FileSearchResult(
-                            file.Name, file.FullName, file.DirectoryName ?? directory, file.Length, file.LastWriteTime));
+                            file.Name, file.FullName, file.Length, file.LastWriteTime));
                     }
                     catch
                     {

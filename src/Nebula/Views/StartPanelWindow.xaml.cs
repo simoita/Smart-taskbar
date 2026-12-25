@@ -47,6 +47,9 @@ public partial class StartPanelWindow : Window
 {
     private readonly ObservableCollection<StartTile> _pinned = new();
     private readonly ObservableCollection<StartTile> _recent = new();
+
+    /// <summary>Raised when the panel hides, so the host can release its surfaces.</summary>
+    public event Action? Dismissed;
     private readonly ObservableCollection<AppEntry> _results = new();
     private readonly DispatcherTimer _searchTimer;
     private readonly DispatcherTimer _introTimer;
@@ -106,7 +109,12 @@ public partial class StartPanelWindow : Window
             // Il self-test costruisce il pannello prima che il catalogo sia
             // pronto: senza queste guardie la finestra non si potrebbe provare.
             if (app.Catalog is not null)
+            {
                 app.Catalog.Loaded += OnCatalogLoaded;
+                // Il catalogo parte alla prima apertura del pannello, non all'avvio
+                // della barra: chi non apre Start non ne paga la memoria.
+                app.Catalog.LoadAsync();
+            }
             if (app.Files is not null)
                 app.Files.IndexReady += OnFilesReady;
         }
@@ -902,6 +910,7 @@ public partial class StartPanelWindow : Window
         _closing = true;
         _introTimer.Stop();
         Hide();
+        Dismissed?.Invoke();
     }
 
     /// <summary>

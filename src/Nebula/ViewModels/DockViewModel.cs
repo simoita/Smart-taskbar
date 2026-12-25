@@ -10,6 +10,7 @@ using Nebula.Models;
 using Nebula.Services;
 using Nebula.Utilities;
 
+
 namespace Nebula.ViewModels;
 
 public sealed class DockViewModel : ObservableObject
