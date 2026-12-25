@@ -17,11 +17,15 @@ public sealed record WifiNetworkItem(
     string ActionLabel,
     bool IsConnected,
     bool IsSaved,
-    bool IsSecure);
+    bool IsSecure,
+    string Auth = "",
+    string Encryption = "");
 
 public sealed record BluetoothDeviceItem(string Name, string Detail, bool IsConnected);
 
 public readonly record struct RadioStateInfo(bool Supported, bool On);
+
+public readonly record struct WifiConnectResult(bool Ok, string Message);
 
 /// <summary>
 /// Quick Wi-Fi and Bluetooth surface. Radios are switched through the WinRT
@@ -116,11 +120,20 @@ public sealed class WirelessPanelService
         return await SetRadioAsync(radio, on, "Bluetooth");
     }
 
+    /// <summary>
+    /// Legge reti, profili salvati e interfaccia in parallelo: tre processi
+    /// netsh in fila rendevano l'apertura del pannello lenta il triplo.
+    /// </summary>
     public async Task<IReadOnlyList<WifiNetworkItem>> ScanWifiAsync()
     {
-        NetshResult scan = await RunNetshAsync("wlan show networks mode=bssid");
-        NetshResult profiles = await RunNetshAsync("wlan show profiles");
-        NetshResult interfaces = await RunNetshAsync("wlan show interfaces");
+        Task<NetshResult> scanTask = RunNetshAsync("wlan show networks mode=bssid");
+        Task<NetshResult> profilesTask = RunNetshAsync("wlan show profiles");
+        Task<NetshResult> interfacesTask = RunNetshAsync("wlan show interfaces");
+        await Task.WhenAll(scanTask, profilesTask, interfacesTask);
+
+        NetshResult scan = scanTask.Result;
+        NetshResult profiles = profilesTask.Result;
+        NetshResult interfaces = interfacesTask.Result;
 
         var saved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string line in profiles.Output.Split('\n'))
@@ -144,7 +157,11 @@ public sealed class WirelessPanelService
         foreach (WifiNetworkItem network in networks)
             _lastScan[network.Name] = network;
 
-        if (networks.Count == 0)
+        if (networks.Count > 0)
+        {
+            LastMessage = "";
+        }
+        else
         {
             if (scan.Output.Contains("wlansvc", StringComparison.OrdinalIgnoreCase) ||
                 scan.Output.Contains("non è in esecuzione", StringComparison.OrdinalIgnoreCase) ||
@@ -156,64 +173,106 @@ public sealed class WirelessPanelService
             {
                 LastMessage = "Windows non ha restituito reti Wi-Fi. Controlla che il Wi-Fi sia attivo.";
             }
+            else
+            {
+                LastMessage = "Nessuna rete Wi-Fi trovata nelle vicinanze.";
+            }
         }
 
         return networks;
     }
 
-    public async Task<string> ConnectWifiAsync(WifiNetworkItem network)
+    /// <summary>
+    /// Connette una rete. Le reti già salvate e quelle aperte si collegano
+    /// subito; per una rete protetta nuova serve la password, che il pannello
+    /// chiede inline e con cui crea il profilo dell'utente corrente. Se Windows
+    /// rifiuta il profilo o l'associazione, il profilo appena creato viene
+    /// rimosso, così un errore di battitura non lascia una rete salvata rotta.
+    /// </summary>
+    public async Task<WifiConnectResult> ConnectWifiAsync(WifiNetworkItem network, string? password = null)
     {
+        LastMessage = "";
         if (network.IsConnected)
-            return $"Sei già connesso a {network.Name}.";
+            return new WifiConnectResult(true, $"Sei già connesso a {network.Name}.");
+
+        string ssid = CleanNetshName(network.Name);
 
         if (network.IsSaved)
         {
-            NetshResult result = await RunNetshAsync(
-                $"wlan connect name=\"{CleanNetshName(network.Name)}\" ssid=\"{CleanNetshName(network.Name)}\"");
-            return result.ExitCode == 0
-                ? $"Connessione a {network.Name} richiesta."
-                : "Windows non ha accettato la connessione: apri le impostazioni Wi-Fi.";
+            NetshResult result = await RunNetshAsync($"wlan connect name=\"{ssid}\" ssid=\"{ssid}\"");
+            if (result.ExitCode != 0)
+                return new WifiConnectResult(false,
+                    $"Windows non ha accettato la connessione a {network.Name}: apri le Impostazioni Wi-Fi.");
+
+            bool ok = await WaitForAssociationAsync(network.Name, 4000);
+            return ok
+                ? new WifiConnectResult(true, $"Connesso a {network.Name}.")
+                : new WifiConnectResult(false,
+                    $"Windows non è riuscito a connettersi a {network.Name}. Controlla la password salvata o riprova.");
         }
 
-        if (!network.IsSecure)
+        bool open = !network.IsSecure;
+        bool wep = !open && IsWepSecurity(network.Auth, network.Encryption);
+        if (!open)
         {
-            string profilePath = Path.Combine(Path.GetTempPath(),
-                "nebula-wifi-" + Guid.NewGuid().ToString("N") + ".xml");
+            if (string.IsNullOrEmpty(password))
+                return new WifiConnectResult(false, $"Inserisci la password di «{network.Name}».");
+
+            if (!wep && password.Length < 8)
+                return new WifiConnectResult(false, "La password WPA deve avere almeno 8 caratteri.");
+        }
+
+        string profilePath = Path.Combine(Path.GetTempPath(),
+            "nebula-wifi-" + Guid.NewGuid().ToString("N") + ".xml");
+        bool addedProfile = false;
+        try
+        {
+            string xml = BuildWifiProfile(network.Name, open ? null : password, wep);
+            await File.WriteAllTextAsync(profilePath, xml, Encoding.UTF8);
+            NetshResult added = await RunNetshAsync(
+                $"wlan add profile filename=\"{profilePath}\" user=current");
+            addedProfile = added.ExitCode == 0;
+            if (!addedProfile)
+                return new WifiConnectResult(false,
+                    $"Windows non ha accettato il profilo per «{network.Name}». Controlla la password o apri le Impostazioni Wi-Fi.");
+
+            NetshResult connected = await RunNetshAsync(
+                $"wlan connect name=\"{ssid}\" ssid=\"{ssid}\"");
+            if (connected.ExitCode != 0)
+            {
+                await DeleteProfileAsync(network.Name);
+                return new WifiConnectResult(false,
+                    $"Windows non ha accettato la connessione a {network.Name}: apri le Impostazioni Wi-Fi.");
+            }
+
+            bool associated = await WaitForAssociationAsync(network.Name, 4000);
+            if (associated)
+                return new WifiConnectResult(true, $"Connesso a {network.Name}.");
+
+            await DeleteProfileAsync(network.Name);
+            return new WifiConnectResult(false, open
+                ? $"Windows non è riuscito a connettersi a {network.Name}. Riprova o apri le Impostazioni Wi-Fi."
+                : "Password non corretta o connessione rifiutata. Riprova o apri le Impostazioni Wi-Fi.");
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Wi-Fi connect failed: " + ex.Message);
+            if (addedProfile)
+                await DeleteProfileAsync(network.Name);
+            return new WifiConnectResult(false, "Connessione non riuscita: apri le Impostazioni Wi-Fi di Windows.");
+        }
+        finally
+        {
             try
             {
-                await File.WriteAllTextAsync(profilePath, BuildOpenProfile(network.Name), Encoding.UTF8);
-                NetshResult added = await RunNetshAsync(
-                    $"wlan add profile filename=\"{profilePath}\" user=current");
-                if (added.ExitCode != 0)
-                    return "Windows non ha creato il profilo per la rete aperta.";
-
-                NetshResult connected = await RunNetshAsync(
-                    $"wlan connect name=\"{CleanNetshName(network.Name)}\" ssid=\"{CleanNetshName(network.Name)}\"");
-                return connected.ExitCode == 0
-                    ? $"Connessione a {network.Name} richiesta."
-                    : "Windows non ha accettato la connessione: apri le impostazioni Wi-Fi.";
+                if (File.Exists(profilePath))
+                    File.Delete(profilePath);
             }
-            catch (Exception ex)
+            catch
             {
-                Log.Write("Open Wi-Fi connect failed: " + ex.Message);
-                return "Connessione non riuscita: apri le impostazioni Wi-Fi di Windows.";
-            }
-            finally
-            {
-                try
-                {
-                    if (File.Exists(profilePath))
-                        File.Delete(profilePath);
-                }
-                catch
-                {
-                    // Best effort temp cleanup.
-                }
+                // Best effort temp cleanup.
             }
         }
-
-        OpenWifiSettings();
-        return "Questa rete è protetta: inserisci la password nella finestra di Windows appena aperta.";
     }
 
     /// <summary>
@@ -361,7 +420,20 @@ public sealed class WirelessPanelService
         }
     }
 
-    private static List<WifiNetworkItem> ParseNetworks(
+    internal static bool IsOpenSecurity(string auth, string encryption) =>
+        auth.Contains("open", StringComparison.OrdinalIgnoreCase) ||
+        auth.Contains("apri", StringComparison.OrdinalIgnoreCase) ||
+        auth.Contains("aperta", StringComparison.OrdinalIgnoreCase) ||
+        auth.Contains("nessuna", StringComparison.OrdinalIgnoreCase) ||
+        auth.Contains("none", StringComparison.OrdinalIgnoreCase) ||
+        encryption.Contains("nessuna", StringComparison.OrdinalIgnoreCase) ||
+        encryption.Contains("none", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsWepSecurity(string auth, string encryption) =>
+        auth.Contains("wep", StringComparison.OrdinalIgnoreCase) ||
+        encryption.Contains("wep", StringComparison.OrdinalIgnoreCase);
+
+    internal static List<WifiNetworkItem> ParseNetworks(
         string output, HashSet<string> saved, string current)
     {
         var networks = new Dictionary<string, WifiNetworkItem>(StringComparer.OrdinalIgnoreCase);
@@ -375,22 +447,21 @@ public sealed class WirelessPanelService
             if (string.IsNullOrWhiteSpace(ssid))
                 return;
 
-            bool open = auth.Contains("open", StringComparison.OrdinalIgnoreCase) ||
-                        auth.Contains("apri", StringComparison.OrdinalIgnoreCase) ||
-                        auth.Contains("aperta", StringComparison.OrdinalIgnoreCase) ||
-                        auth.Contains("nessuna", StringComparison.OrdinalIgnoreCase) ||
-                        auth.Contains("none", StringComparison.OrdinalIgnoreCase) ||
-                        encryption.Contains("nessuna", StringComparison.OrdinalIgnoreCase) ||
-                        encryption.Contains("none", StringComparison.OrdinalIgnoreCase);
+            bool open = IsOpenSecurity(auth, encryption);
             bool isSaved = saved.Contains(ssid);
             bool connected = string.Equals(ssid, current, StringComparison.OrdinalIgnoreCase);
-            string action = connected ? "Connesso" : isSaved || open ? "Connetti" : "Password";
-            string detail = $"{Math.Clamp(signal, 0, 100)}% · " +
-                            $"{(open ? "Aperta" : "Protetta")}" +
-                            (isSaved ? " · salvata" : "");
+            int clamped = Math.Clamp(signal, 0, 100);
+            string action = connected ? "Connesso" : "Connetti";
+            string detail = connected
+                ? $"{clamped}% · Connessa"
+                : isSaved
+                    ? $"{clamped}% · Salvata"
+                    : open
+                        ? $"{clamped}% · Aperta"
+                        : $"{clamped}% · Protetta";
 
-            var item = new WifiNetworkItem(ssid.Trim(), Math.Clamp(signal, 0, 100),
-                detail, action, connected, isSaved, !open);
+            var item = new WifiNetworkItem(ssid.Trim(), clamped,
+                detail, action, connected, isSaved, !open, auth, encryption);
 
             if (!networks.TryGetValue(ssid, out WifiNetworkItem? existing) ||
                 item.Signal > existing.Signal)
@@ -457,32 +528,66 @@ public sealed class WirelessPanelService
         return "";
     }
 
-    private static string BuildOpenProfile(string ssid)
+    /// <summary>
+    /// Profilo WLAN per l'utente corrente: aperto, WPA2-PSK/AES (vale anche per
+    /// le reti WPA2/WPA3 di transizione) o WEP. I caratteri speciali della
+    /// password vengono codificati per l'XML.
+    /// </summary>
+    internal static string BuildWifiProfile(string ssid, string? password, bool wep = false)
     {
         string name = SecurityElement.Escape(ssid) ?? "";
-        return $"""
-            <?xml version="1.0" encoding="utf-8"?>
-            <WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
-              <name>{name}</name>
-              <SSIDConfig>
-                <SSID>
-                  <name>{name}</name>
-                </SSID>
-              </SSIDConfig>
-              <connectionType>ESS</connectionType>
-              <connectionMode>auto</connectionMode>
-              <MSM>
-                <security>
-                  <authEncryption>
-                    <authentication>open</authentication>
-                    <encryption>none</encryption>
-                    <useOneX>false</useOneX>
-                  </authEncryption>
-                </security>
-              </MSM>
-            </WLANProfile>
-            """;
+        string auth = password is null || wep ? "open" : "WPA2PSK";
+        string encryption = password is null ? "none" : wep ? "WEP" : "AES";
+
+        var builder = new StringBuilder();
+        builder.AppendLine("<?xml version=\"1.0\" encoding=\"utf-8\"?>");
+        builder.AppendLine("<WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\">");
+        builder.AppendLine($"  <name>{name}</name>");
+        builder.AppendLine("  <SSIDConfig>");
+        builder.AppendLine("    <SSID>");
+        builder.AppendLine($"      <name>{name}</name>");
+        builder.AppendLine("    </SSID>");
+        builder.AppendLine("  </SSIDConfig>");
+        builder.AppendLine("  <connectionType>ESS</connectionType>");
+        builder.AppendLine("  <connectionMode>auto</connectionMode>");
+        builder.AppendLine("  <MSM>");
+        builder.AppendLine("    <security>");
+        builder.AppendLine("      <authEncryption>");
+        builder.AppendLine($"        <authentication>{auth}</authentication>");
+        builder.AppendLine($"        <encryption>{encryption}</encryption>");
+        builder.AppendLine("        <useOneX>false</useOneX>");
+        builder.AppendLine("      </authEncryption>");
+        if (password is not null)
+        {
+            builder.AppendLine("      <sharedKey>");
+            builder.AppendLine($"        <keyType>{(wep ? "networkKey" : "passPhrase")}</keyType>");
+            builder.AppendLine("        <protected>false</protected>");
+            builder.AppendLine($"        <keyMaterial>{SecurityElement.Escape(password) ?? ""}</keyMaterial>");
+            builder.AppendLine("      </sharedKey>");
+        }
+        builder.AppendLine("    </security>");
+        builder.AppendLine("  </MSM>");
+        builder.AppendLine("</WLANProfile>");
+        return builder.ToString();
     }
+
+    private static async Task<bool> WaitForAssociationAsync(string ssid, int timeoutMs)
+    {
+        int waited = 0;
+        while (waited < timeoutMs)
+        {
+            await Task.Delay(450);
+            waited += 450;
+            NetshResult interfaces = await RunNetshAsync("wlan show interfaces");
+            if (string.Equals(ReadCurrentSsid(interfaces.Output), ssid, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static Task DeleteProfileAsync(string ssid) =>
+        RunNetshAsync($"wlan delete profile name=\"{CleanNetshName(ssid)}\"");
 
     private static string CleanNetshName(string name) => name.Replace("\"", "").Trim();
 

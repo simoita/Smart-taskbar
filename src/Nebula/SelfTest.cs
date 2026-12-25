@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -1151,6 +1152,289 @@ public partial class App
                 }
             }
 
+            // 9c-ter. Pannelli Widget/Controlli/Rete: catture per il controllo
+            // visivo, schede di pari larghezza, contenuti dentro le card e
+            // apertura del pannello Rete senza attese percepibili.
+            try
+            {
+                var widgetsProbe = new WidgetsWindow(dockVm) { ShowActivated = false };
+                widgetsProbe.Show();
+                await WaitUntilAsync(() => widgetsProbe.IsLoaded, 4000);
+                await Task.Delay(350);
+
+                bool tabsEqual = true;
+                bool controlsInside = true;
+                bool networkInside = true;
+                var outsideItems = new List<string>();
+                string tabInfo = "";
+                long networkOpenMs = 0;
+                long networkLoadMs = 0;
+                bool networkLoaded = false;
+
+                foreach ((WidgetsPanel panel, string name) in new[]
+                         {
+                             (WidgetsPanel.Widget, "widget"),
+                             (WidgetsPanel.Controls, "controls"),
+                             (WidgetsPanel.Network, "network")
+                         })
+                {
+                    var openWatch = System.Diagnostics.Stopwatch.StartNew();
+                    widgetsProbe.ShowPanel(panel);
+                    openWatch.Stop();
+                    if (panel == WidgetsPanel.Network)
+                    {
+                        networkOpenMs = openWatch.ElapsedMilliseconds;
+                        var loadWatch = System.Diagnostics.Stopwatch.StartNew();
+                        await WaitUntilAsync(() => !widgetsProbe.IsNetworkLoadingForTest, 9000);
+                        loadWatch.Stop();
+                        networkLoaded = !widgetsProbe.IsNetworkLoadingForTest;
+                        networkLoadMs = loadWatch.ElapsedMilliseconds;
+                        await Task.Delay(400);
+                    }
+                    else
+                    {
+                        await Task.Delay(450);
+                    }
+
+                    widgetsProbe.UpdateLayout();
+                    if (widgetsProbe.FindName("Card") is FrameworkElement cardProbe)
+                        Capture(cardProbe, Path.Combine(outputDir, $"widgets-{name}.png"));
+
+                    // Schede a segmenti: tutte quelle visibili devono avere la
+                    // stessa larghezza (UniformGrid), altrimenti il bordo del
+                    // selettore "salta" cambiando pagina.
+                    var visibleTabs = new List<FrameworkElement>();
+                    foreach (string tabName in new[] { "WidgetTab", "ControlsTab", "NetworkTab" })
+                    {
+                        if (widgetsProbe.FindName(tabName) is FrameworkElement tab && tab.IsVisible)
+                            visibleTabs.Add(tab);
+                    }
+                    if (visibleTabs.Count > 0)
+                    {
+                        double firstWidth = visibleTabs[0].ActualWidth;
+                        bool equal = firstWidth > 60 &&
+                                     visibleTabs.All(tab => Math.Abs(tab.ActualWidth - firstWidth) < 1.5);
+                        tabsEqual &= equal;
+                        tabInfo += $"{name}:{string.Join("/", visibleTabs.Select(tab => tab.ActualWidth.ToString("0.#")))}; ";
+                    }
+
+                    if (panel == WidgetsPanel.Controls &&
+                        widgetsProbe.FindName("ControlsPage") is FrameworkElement controlsPage)
+                    {
+                        foreach (string elementName in new[]
+                                 {
+                                     "MuteButton", "VolumeSlider", "VolumeValue",
+                                     "BrightnessSlider", "BrightnessValue", "ControlStatus"
+                                 })
+                        {
+                            if (widgetsProbe.FindName(elementName) is FrameworkElement element &&
+                                element.IsVisible && !BoundsInside(element, controlsPage, 1.5))
+                            {
+                                controlsInside = false;
+                                outsideItems.Add("controls." + elementName);
+                            }
+                        }
+
+                        if (widgetsProbe.FindName("VolumeSlider") is FrameworkElement volumeSlider &&
+                            volumeSlider.IsVisible && volumeSlider.ActualWidth < 150)
+                        {
+                            controlsInside = false;
+                            outsideItems.Add("volumeSlider.tooNarrow");
+                        }
+                    }
+
+                    if (panel == WidgetsPanel.Network &&
+                        widgetsProbe.FindName("NetworkPage") is FrameworkElement networkPage)
+                    {
+                        foreach (string elementName in new[]
+                                 {
+                                     "WifiSwitch", "WifiStateText", "WifiPasswordPanel", "WifiListScroller",
+                                     "WifiEmptyText", "WifiRefreshButton", "BluetoothSwitch", "BluetoothStateText",
+                                     "BluetoothListScroller", "BluetoothEmptyText", "BluetoothRefreshButton",
+                                     "WirelessStatus"
+                                 })
+                        {
+                            if (widgetsProbe.FindName(elementName) is FrameworkElement element &&
+                                element.IsVisible && !BoundsInside(element, networkPage, 1.5))
+                            {
+                                networkInside = false;
+                                outsideItems.Add("network." + elementName);
+                            }
+                        }
+                    }
+                }
+
+                // Rete con dati simulati: su questa macchina può non esserci
+                // un adattatore Wi-Fi, quindi le righe delle reti e dei
+                // dispositivi si verificano iniettando elementi finti e
+                // catturando il pannello (solo nel selftest).
+                bool networkRowsOk = false;
+                bool passwordPromptOk = false;
+                if (widgetsProbe.FindName("WifiPasswordPanel") is FrameworkElement passwordPanel &&
+                    widgetsProbe.FindName("NetworkPage") is FrameworkElement networkPage2 &&
+                    widgetsProbe.FindName("Card") is FrameworkElement cardNetworkProbe)
+                {
+                    const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+                    var fakeWifi = new List<WifiNetworkItem>
+                    {
+                        new("Casa Mia", 82, "82% · Connessa", "Connesso", true, true, true, "WPA2-Personal", "CCMP"),
+                        new("Ufficio", 64, "64% · Salvata", "Connetti", false, true, true, "WPA2-Enterprise", "CCMP"),
+                        new("Ospiti", 55, "55% · Aperta", "Connetti", false, false, false, "Aperta", "Nessuna"),
+                        new("Vicinato_5G", 28, "28% · Protetta", "Connetti", false, false, true, "WPA2-Personal", "CCMP")
+                    };
+                    var fakeBluetooth = new List<BluetoothDeviceItem>
+                    {
+                        new("Cuffie Bluetooth", "Connesso", true),
+                        new("Mouse Wireless", "Associato", false)
+                    };
+                    if (typeof(WidgetsWindow).GetField("_wifiNetworks", privateInstance)?.GetValue(widgetsProbe)
+                            is ObservableCollection<WifiNetworkItem> wifiItems &&
+                        typeof(WidgetsWindow).GetField("_bluetoothDevices", privateInstance)?.GetValue(widgetsProbe)
+                            is ObservableCollection<BluetoothDeviceItem> bluetoothItems)
+                    {
+                        wifiItems.Clear();
+                        foreach (WifiNetworkItem item in fakeWifi)
+                            wifiItems.Add(item);
+                        bluetoothItems.Clear();
+                        foreach (BluetoothDeviceItem item in fakeBluetooth)
+                            bluetoothItems.Add(item);
+
+                        void SetField(string name, object value) =>
+                            typeof(WidgetsWindow).GetField(name, privateInstance)?.SetValue(widgetsProbe, value);
+                        SetField("_wifiKnown", true);
+                        SetField("_wifiSupported", true);
+                        SetField("_wifiOn", true);
+                        SetField("_wifiBusy", true);
+                        SetField("_bluetoothKnown", true);
+                        SetField("_bluetoothSupported", true);
+                        SetField("_bluetoothOn", true);
+                        SetField("_bluetoothBusy", true);
+                        typeof(WidgetsWindow).GetMethod("UpdateWifiVisuals", privateInstance)?.Invoke(widgetsProbe, null);
+                        typeof(WidgetsWindow).GetMethod("UpdateBluetoothVisuals", privateInstance)?.Invoke(widgetsProbe, null);
+                        await Task.Delay(200);
+                        widgetsProbe.UpdateLayout();
+                        Capture(cardNetworkProbe, Path.Combine(outputDir, "widgets-network-list.png"));
+
+                        string wifiHeader = (widgetsProbe.FindName("WifiStateText") as TextBlock)?.Text ?? "";
+                        string bluetoothHeader = (widgetsProbe.FindName("BluetoothStateText") as TextBlock)?.Text ?? "";
+                        bool rowsInside = widgetsProbe.FindName("WifiListScroller") is FrameworkElement wifiScroller &&
+                                          wifiScroller.IsVisible &&
+                                          BoundsInside(wifiScroller, networkPage2, 1.5) &&
+                                          wifiScroller.ActualHeight > 120 &&
+                                          widgetsProbe.FindName("BluetoothListScroller") is FrameworkElement bluetoothScroller &&
+                                          bluetoothScroller.IsVisible &&
+                                          BoundsInside(bluetoothScroller, networkPage2, 1.5);
+                        networkRowsOk = rowsInside &&
+                                        wifiHeader.Contains("Casa Mia") &&
+                                        wifiHeader.Contains("82%") &&
+                                        bluetoothHeader.Contains("connesso") &&
+                                        !((FrameworkElement)widgetsProbe.FindName("WifiEmptyText")).IsVisible &&
+                                        !((FrameworkElement)widgetsProbe.FindName("BluetoothEmptyText")).IsVisible;
+                        Add(checks, "widgets.network_rows", networkRowsOk,
+                            $"wifi='{wifiHeader}'; bluetooth='{bluetoothHeader}'; dentro={rowsInside}");
+
+                        // Prompt password inline: si apre, resta dentro la card,
+                        // si vede nella cattura e si chiude senza toccare la rete.
+                        var promptMethod = typeof(WidgetsWindow).GetMethod("ShowWifiPasswordPrompt",
+                            privateInstance);
+                        promptMethod?.Invoke(widgetsProbe, new object[] { fakeWifi[3] });
+                        await Task.Delay(200);
+                        widgetsProbe.UpdateLayout();
+                        Capture(cardNetworkProbe, Path.Combine(outputDir, "widgets-network-password.png"));
+                        bool shown = passwordPanel.IsVisible &&
+                                     BoundsInside((FrameworkElement)passwordPanel, networkPage2, 1.5) &&
+                                     widgetsProbe.FindName("WifiPasswordBox") is PasswordBox box && box.IsVisible;
+                        var hideMethod = typeof(WidgetsWindow).GetMethod("HideWifiPasswordPrompt",
+                            privateInstance);
+                        hideMethod?.Invoke(widgetsProbe, null);
+                        await Task.Delay(80);
+                        passwordPromptOk = shown && !passwordPanel.IsVisible;
+
+                        wifiItems.Clear();
+                        bluetoothItems.Clear();
+                        SetField("_wifiBusy", false);
+                        SetField("_bluetoothBusy", false);
+                    }
+                }
+
+                widgetsProbe.Close();
+
+                Add(checks, "widgets.tabs_equal", tabsEqual, tabInfo.Trim());
+                Add(checks, "widgets.controls_layout", controlsInside,
+                    outsideItems.Count == 0 ? "tutti i controlli dentro la pagina" : string.Join(", ", outsideItems));
+                Add(checks, "widgets.network_layout", networkInside,
+                    outsideItems.Count == 0 ? "tutti gli elementi dentro la pagina" : string.Join(", ", outsideItems));
+                Add(checks, "widgets.password_prompt", passwordPromptOk,
+                    $"aperto={passwordPromptOk}");
+                Add(checks, "widgets.network_loading_fast", networkLoaded && networkOpenMs < 400 && networkLoadMs < 8000,
+                    $"showPanel={networkOpenMs}ms; caricamento={networkLoadMs}ms; completato={networkLoaded}");
+            }
+            catch (Exception ex)
+            {
+                Log.Write("widgets probe failed: " + ex.Message);
+            }
+
+            // 9c-quater. Rete: parsing dell'output netsh (italiano e inglese) e
+            // profilo WLAN generato per il collegamento inline.
+            string sampleNetsh = string.Join("\n", new[]
+            {
+                "Interfaccia wireless: Wi-Fi",
+                "",
+                "SSID 1 : Casa Mia",
+                "    Descrizione rete : Casa Mia",
+                "    Tipo di autenticazione : WPA2-Personal",
+                "    Crittografia : CCMP",
+                "    Stato : Connesso",
+                "    BSSID 1 : 00:11:22:33:44:55",
+                "         Segnale : 82%",
+                "         Tipo di radio : 802.11ac",
+                "         Canale : 36",
+                "",
+                "SSID 2 : Ospiti",
+                "    Autenticazione : Aperta",
+                "    Crittografia : Nessuna",
+                "    Segnale : 55%",
+                "",
+                "SSID 3 : Ufficio",
+                "    Autenticazione : WPA2-Enterprise",
+                "    Crittografia : CCMP",
+                "    Segnale : 40%",
+            });
+            var savedNetworks = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Ufficio", "Vecchia Rete" };
+            List<WifiNetworkItem> parsedNetworks = WirelessPanelService.ParseNetworks(sampleNetsh, savedNetworks, "Casa Mia");
+            bool wifiParseOk = parsedNetworks.Count == 3 &&
+                           parsedNetworks[0].Name == "Casa Mia" && parsedNetworks[0].IsConnected &&
+                           !parsedNetworks[0].IsSaved && parsedNetworks[0].IsSecure &&
+                           parsedNetworks[0].Signal == 82 && parsedNetworks[0].Detail.Contains("Connessa") &&
+                           parsedNetworks[0].ActionLabel == "Connesso" &&
+                           parsedNetworks[1].Name == "Ospiti" && !parsedNetworks[1].IsSecure &&
+                           !parsedNetworks[1].IsSaved && parsedNetworks[1].Signal == 55 &&
+                           parsedNetworks[1].Detail.Contains("Aperta") &&
+                           parsedNetworks[2].Name == "Ufficio" && parsedNetworks[2].IsSaved &&
+                           parsedNetworks[2].IsSecure && parsedNetworks[2].Detail.Contains("Salvata") &&
+                           parsedNetworks[2].Auth.Contains("Enterprise") &&
+                           parsedNetworks.All(n => n.ActionLabel == (n.IsConnected ? "Connesso" : "Connetti"));
+            Add(checks, "wireless.parse_netsh", wifiParseOk,
+                string.Join(" | ", parsedNetworks.Select(n =>
+                    $"{n.Name}: {n.Detail}, {n.ActionLabel}, secure={n.IsSecure}, saved={n.IsSaved}, auth='{n.Auth}'")));
+
+            string openXml = WirelessPanelService.BuildWifiProfile("Bar & <Caffè>", null);
+            string wpaXml = WirelessPanelService.BuildWifiProfile("Casa", "p<&>ss\"word1");
+            string wepXml = WirelessPanelService.BuildWifiProfile("Vecchia", "12345", wep: true);
+            bool profileOk =
+                openXml.Contains("<authentication>open</authentication>") &&
+                openXml.Contains("<encryption>none</encryption>") && !openXml.Contains("<sharedKey>") &&
+                openXml.Contains("Bar &amp; &lt;Caffè&gt;") &&
+                wpaXml.Contains("<authentication>WPA2PSK</authentication>") &&
+                wpaXml.Contains("<encryption>AES</encryption>") &&
+                wpaXml.Contains("<keyType>passPhrase</keyType>") &&
+                wpaXml.Contains("<keyMaterial>p&lt;&amp;&gt;ss&quot;word1</keyMaterial>") &&
+                wepXml.Contains("<encryption>WEP</encryption>") &&
+                wepXml.Contains("<keyType>networkKey</keyType>") &&
+                wepXml.Contains("<keyMaterial>12345</keyMaterial>");
+            Add(checks, "wireless.profile_xml", profileOk,
+                $"open={openXml.Contains("<encryption>none</encryption>")}; wpa={wpaXml.Contains("WPA2PSK")}; wep={wepXml.Contains("WEP")}");
+
             // 9c-bis. I campi AI dello Studio mostrano i valori salvati (e non
             // solo l'interruttore): un TextBox troppo basso con il padding
             // grande del tema poteva tagliare il testo.
@@ -1452,6 +1736,23 @@ public partial class App
         catch (Exception ex)
         {
             Log.Write("SELFTEST screenshot failed: " + ex.Message);
+        }
+    }
+
+    /// <summary>Vero se l'elemento visibile sta tutto dentro il rettangolo dell'antenato.</summary>
+    private static bool BoundsInside(FrameworkElement child, FrameworkElement ancestor, double tolerance = 2)
+    {
+        try
+        {
+            GeneralTransform transform = child.TransformToAncestor(ancestor);
+            Rect bounds = transform.TransformBounds(new Rect(0, 0, child.ActualWidth, child.ActualHeight));
+            return bounds.Left >= -tolerance && bounds.Top >= -tolerance &&
+                   bounds.Right <= ancestor.ActualWidth + tolerance &&
+                   bounds.Bottom <= ancestor.ActualHeight + tolerance;
+        }
+        catch
+        {
+            return false;
         }
     }
 

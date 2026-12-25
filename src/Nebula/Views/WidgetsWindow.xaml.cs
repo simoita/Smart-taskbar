@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -24,21 +26,44 @@ public partial class WidgetsWindow : Window
 {
     private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("it-IT");
     private static readonly string[] Weekdays = { "lun", "mar", "mer", "gio", "ven", "sab", "dom" };
+    private const double WifiListMaxHeight = 236;
+    private const double BluetoothListMaxHeight = 146;
 
     private readonly DockViewModel _dock;
     private readonly DispatcherTimer _timer;
     private readonly DispatcherTimer _networkTimer;
+    private readonly DispatcherTimer _transientTimer;
     private readonly QuickControls _controls = new();
     private readonly WirelessPanelService _wireless = new();
     private readonly ObservableCollection<WifiNetworkItem> _wifiNetworks = new();
     private readonly ObservableCollection<BluetoothDeviceItem> _bluetoothDevices = new();
-    private bool _networkBusy;
+
+    private bool _wifiBusy;
+    private bool _bluetoothBusy;
+    private bool _wifiToggleBusy;
+    private bool _bluetoothToggleBusy;
+    private bool _wifiConnectBusy;
+    private int _wifiVersion;
+    private int _bluetoothVersion;
+    private bool _wifiKnown;
+    private bool _wifiSupported;
+    private bool _wifiOn;
+    private bool _bluetoothKnown;
+    private bool _bluetoothSupported;
+    private bool _bluetoothOn;
+    private bool _networkOpenedOnce;
     private bool _suppressWirelessEvents;
     private DateTime _lastWifiScan = DateTime.MinValue;
+    private DateTime _lastBluetoothScan = DateTime.MinValue;
+    private WifiNetworkItem? _pendingWifi;
+    private DateTime _lastControlsRefresh = DateTime.MinValue;
+    private int _liveTick;
+    private TextBlock? _transientTarget;
     private DateTime _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private WidgetsPanel _panel = WidgetsPanel.Widget;
     private bool _suppressControlEvents;
     private bool _userMoved;
+    private double _preferredWidth = 461;
     private readonly Dictionary<string, TextBlock> _widgetValues = new(StringComparer.OrdinalIgnoreCase);
 
     public WidgetsWindow(DockViewModel dock)
@@ -52,16 +77,33 @@ public partial class WidgetsWindow : Window
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _timer.Tick += (_, _) =>
         {
-            if (_panel != WidgetsPanel.Widget)
-                return;
-
-            CpuSpark.Values = dock.Monitor.CpuHistory;
-            UpdateWidgetStripValues();
+            if (_panel == WidgetsPanel.Widget)
+            {
+                CpuSpark.Values = dock.Monitor.CpuHistory;
+                UpdateWidgetStripValues();
+            }
+            else if (_panel == WidgetsPanel.Controls)
+            {
+                RefreshControlsLive();
+            }
         };
         _timer.Start();
 
+        // Lo stato delle radio e dei dispositivi si aggiorna da solo, ma con
+        // calma: le reti Wi-Fi si rileggono solo se l'ultima scansione è vecchia.
         _networkTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(7) };
-        _networkTimer.Tick += (_, _) => _ = RefreshWirelessAsync();
+        _networkTimer.Tick += (_, _) => _ = TickWirelessAsync();
+
+        _transientTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _transientTimer.Tick += (_, _) =>
+        {
+            _transientTimer.Stop();
+            if (_transientTarget is not null)
+            {
+                _transientTarget.Visibility = Visibility.Collapsed;
+                _transientTarget = null;
+            }
+        };
 
         WifiList.ItemsSource = _wifiNetworks;
         BluetoothList.ItemsSource = _bluetoothDevices;
@@ -73,6 +115,9 @@ public partial class WidgetsWindow : Window
     }
 
     public WidgetsPanel CurrentPanel => _panel;
+
+    /// <summary>Vero mentre una ricerca Wi-Fi o Bluetooth è in corso (usato dal selftest).</summary>
+    internal bool IsNetworkLoadingForTest => _wifiBusy || _bluetoothBusy;
 
     /// <summary>Switches the shared panel without creating another WPF surface.</summary>
     public void ShowPanel(WidgetsPanel panel)
@@ -135,6 +180,9 @@ public partial class WidgetsWindow : Window
     {
         _timer.Stop();
         _networkTimer.Stop();
+        _transientTimer.Stop();
+        _wifiVersion++;
+        _bluetoothVersion++;
         StopMotion();
         _dock.Settings.PropertyChanged -= OnSettingsChanged;
         _dock.Theme.Changed -= OnThemeChanged;
@@ -157,6 +205,7 @@ public partial class WidgetsWindow : Window
             NetworkDot.Fill = (Brush)FindResource(_controls.NetworkAvailable ? "C.Success" : "C.TextFaint");
             StyleTab(WidgetTab, _panel == WidgetsPanel.Widget);
             StyleTab(ControlsTab, _panel == WidgetsPanel.Controls);
+            StyleTab(NetworkTab, _panel == WidgetsPanel.Network);
 
             if (_panel == WidgetsPanel.Widget)
                 BuildCalendar();
@@ -211,7 +260,7 @@ public partial class WidgetsWindow : Window
         {
             WidgetsPanel.Widget => "Calendario, sistema e widget",
             WidgetsPanel.Controls => "Volume, media, rete e luminosità",
-            _ => "Collega reti e dispositivi in un clic"
+            _ => "Reti e dispositivi, senza aprire Windows"
         };
         // The native frame takes a few pixels on each side; the extra width
         // keeps the page contents at the size they were designed for.
@@ -231,15 +280,18 @@ public partial class WidgetsWindow : Window
         {
             _timer.Stop();
             _networkTimer.Start();
-            _ = RefreshWirelessAsync(forceScan: true);
+            _ = OpenWirelessAsync();
         }
         else if (_panel == WidgetsPanel.Controls)
         {
-            _timer.Stop();
+            _timer.Start();
             _networkTimer.Stop();
             if (CalendarGrid.Children.Count > 0)
                 CalendarGrid.Children.Clear();
-            RefreshControls();
+            if (DateTime.UtcNow - _lastControlsRefresh > TimeSpan.FromSeconds(2))
+                RefreshControls();
+            else
+                RefreshControlsLive();
         }
         else
         {
@@ -291,8 +343,6 @@ public partial class WidgetsWindow : Window
             : (Brush)FindResource("C.TextMuted");
     }
 
-    private double _preferredWidth = 461;
-
     private void PositionPanel()
     {
         // Widgets and quick controls open on the screen the user is working on,
@@ -327,32 +377,100 @@ public partial class WidgetsWindow : Window
             _userMoved = true;
     }
 
+    // =====================================================================
+    //  Controlli rapidi
+    // =====================================================================
+
     private void RefreshControls()
     {
         _controls.Refresh();
+        _lastControlsRefresh = DateTime.UtcNow;
         _suppressControlEvents = true;
 
         VolumeSlider.IsEnabled = _controls.VolumeSupported;
-        VolumeSlider.Value = _controls.VolumeSupported ? _controls.VolumePercent : 0;
-        VolumeValue.Text = _controls.VolumeSupported ? $"{_controls.VolumePercent}%" : "—";
-        VolumeHint.Text = _controls.VolumeSupported
-            ? "Audio di Windows"
-            : "Tasti volume di sistema";
-        MuteButton.Content = _controls.Muted ? "Riattiva" : "Muto";
+        VolumeSlider.Value = _controls.VolumeSupported ? Math.Clamp(_controls.VolumePercent, 0, 100) : 0;
+        VolumeValue.Text = _controls.VolumeSupported ? $"{Math.Clamp(_controls.VolumePercent, 0, 100)}%" : "—";
+        VolumeHint.Text = _controls.VolumeSupported ? "" : "Volume non disponibile: usa i tasti di sistema.";
+        VolumeHint.Visibility = _controls.VolumeSupported ? Visibility.Collapsed : Visibility.Visible;
+        UpdateMuteVisual();
 
         BrightnessSlider.IsEnabled = _controls.BrightnessSupported;
-        BrightnessSlider.Value = _controls.BrightnessSupported ? _controls.BrightnessPercent : 0;
-        BrightnessValue.Text = _controls.BrightnessSupported ? $"{_controls.BrightnessPercent}%" : "—";
-        BrightnessHint.Text = _controls.BrightnessSupported
-            ? "Controllo del monitor primario."
-            : "Non controllabile su questo monitor: Windows espone la luminosità solo per alcuni display integrati.";
+        BrightnessSlider.Value = _controls.BrightnessSupported ? Math.Clamp(_controls.BrightnessPercent, 0, 100) : 0;
+        BrightnessValue.Text = _controls.BrightnessSupported ? $"{Math.Clamp(_controls.BrightnessPercent, 0, 100)}%" : "—";
+        BrightnessHint.Text = _controls.BrightnessSupported ? "" : "Questo display non espone la luminosità.";
+        BrightnessHint.Visibility = _controls.BrightnessSupported ? Visibility.Collapsed : Visibility.Visible;
 
         NetworkText.Text = _controls.NetworkText;
+        NetworkText.ToolTip = _controls.NetworkText;
         NetworkDot.Fill = (Brush)FindResource(_controls.NetworkAvailable ? "C.Success" : "C.TextFaint");
-        MediaHint.Text = "Tasti multimediali di sistema";
-        ControlStatus.Text = "";
+        SetControlStatus("");
 
         _suppressControlEvents = false;
+    }
+
+    /// <summary>
+    /// Aggiornamento leggero mentre il pannello è aperto: volume (e ogni tanto
+    /// la luminosità) riletti dal sistema, senza toccare i cursori che l'utente
+    /// sta trascinando.
+    /// </summary>
+    private void RefreshControlsLive()
+    {
+        if (!IsLoaded || _suppressControlEvents)
+            return;
+
+        _controls.RefreshVolumeOnly();
+        _liveTick++;
+        if (_liveTick % 4 == 0)
+            _controls.RefreshBrightnessOnly();
+
+        _suppressControlEvents = true;
+        if (_controls.VolumeSupported &&
+            !VolumeSlider.IsMouseCaptureWithin && !VolumeSlider.IsKeyboardFocusWithin)
+        {
+            int volume = Math.Clamp(_controls.VolumePercent, 0, 100);
+            if (Math.Abs(VolumeSlider.Value - volume) > 0.5)
+                VolumeSlider.Value = volume;
+            string text = $"{volume}%";
+            if (VolumeValue.Text != text)
+                VolumeValue.Text = text;
+            UpdateMuteVisual();
+        }
+
+        if (_controls.BrightnessSupported &&
+            !BrightnessSlider.IsMouseCaptureWithin && !BrightnessSlider.IsKeyboardFocusWithin)
+        {
+            int brightness = Math.Clamp(_controls.BrightnessPercent, 0, 100);
+            if (Math.Abs(BrightnessSlider.Value - brightness) > 0.5)
+                BrightnessSlider.Value = brightness;
+            string text = $"{brightness}%";
+            if (BrightnessValue.Text != text)
+                BrightnessValue.Text = text;
+        }
+        _suppressControlEvents = false;
+    }
+
+    private void UpdateMuteVisual()
+    {
+        MuteGlyph.Text = _controls.Muted ? "\uE74F" : "\uE767";
+        MuteButton.ToolTip = _controls.Muted ? "Riattiva audio" : "Muto";
+    }
+
+    private void SetControlStatus(string text)
+    {
+        ControlStatus.Text = text;
+        ControlStatus.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Messaggio breve che sparisce da solo dopo qualche secondo.</summary>
+    private void ShowTransient(TextBlock target, string text)
+    {
+        _transientTimer.Stop();
+        if (_transientTarget is not null && !ReferenceEquals(_transientTarget, target))
+            _transientTarget.Visibility = Visibility.Collapsed;
+        _transientTarget = target;
+        target.Text = text;
+        target.Visibility = Visibility.Visible;
+        _transientTimer.Start();
     }
 
     private void OnWidgetTab(object sender, RoutedEventArgs e) => ShowPanel(WidgetsPanel.Widget);
@@ -361,6 +479,8 @@ public partial class WidgetsWindow : Window
 
     private void OnNetworkTab(object sender, RoutedEventArgs e) => ShowPanel(WidgetsPanel.Network);
 
+    private void OnOpenWirelessFromControls(object sender, RoutedEventArgs e) => ShowPanel(WidgetsPanel.Network);
+
     private void OnVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_suppressControlEvents || !IsLoaded)
@@ -368,25 +488,25 @@ public partial class WidgetsWindow : Window
 
         if (!_controls.SetVolume((int)Math.Round(e.NewValue), out string? error))
         {
-            ControlStatus.Text = error ?? "Volume non disponibile.";
+            SetControlStatus(error ?? "Volume non disponibile.");
             return;
         }
 
-        VolumeValue.Text = $"{_controls.VolumePercent}%";
-        VolumeHint.Text = "Audio di Windows";
-        ControlStatus.Text = "";
+        VolumeValue.Text = $"{Math.Clamp(_controls.VolumePercent, 0, 100)}%";
+        UpdateMuteVisual();
+        SetControlStatus("");
     }
 
     private void OnMuteClick(object sender, RoutedEventArgs e)
     {
         if (!_controls.ToggleMute(out bool muted, out string? error))
         {
-            ControlStatus.Text = error ?? "Mute non disponibile.";
+            SetControlStatus(error ?? "Mute non disponibile.");
             return;
         }
 
-        MuteButton.Content = muted ? "Riattiva" : "Muto";
-        ControlStatus.Text = muted ? "Audio disattivato." : "Audio riattivato.";
+        UpdateMuteVisual();
+        SetControlStatus("");
     }
 
     private void OnPreviousMedia(object sender, RoutedEventArgs e) => SendMedia(MediaCommand.Previous);
@@ -399,28 +519,28 @@ public partial class WidgetsWindow : Window
     {
         if (!_controls.SendMedia(command))
         {
-            ControlStatus.Text = "Il comando multimediale non è stato accettato da Windows.";
+            SetControlStatus("Il comando multimediale non è stato accettato da Windows.");
             return;
         }
 
-        MediaHint.Text = command switch
+        SetControlStatus("");
+        ShowTransient(MediaHint, command switch
         {
             MediaCommand.Previous => "Precedente inviato",
             MediaCommand.Next => "Successiva inviata",
             _ => "Play/Pausa inviato"
-        };
-        ControlStatus.Text = "";
+        });
     }
 
     private void OnOpenNetwork(object sender, RoutedEventArgs e)
     {
         if (!_controls.OpenNetworkSettings(out string? error))
         {
-            ControlStatus.Text = error ?? "Impossibile aprire le impostazioni di rete.";
+            SetControlStatus(error ?? "Impossibile aprire le impostazioni di rete.");
             return;
         }
 
-        ControlStatus.Text = "Impostazioni di rete aperte.";
+        ShowTransient(ControlStatus, "Impostazioni di rete aperte.");
     }
 
     private void OnBrightnessChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -430,16 +550,20 @@ public partial class WidgetsWindow : Window
 
         if (!_controls.SetBrightness((int)Math.Round(e.NewValue), out string? error))
         {
-            BrightnessHint.Text = error ?? "Luminosità non disponibile.";
             BrightnessValue.Text = "—";
-            ControlStatus.Text = "Luminosità non controllabile su questo monitor.";
+            BrightnessHint.Text = error ?? "Luminosità non disponibile.";
+            BrightnessHint.Visibility = Visibility.Visible;
+            SetControlStatus("Luminosità non controllabile su questo monitor.");
             return;
         }
 
-        BrightnessValue.Text = $"{_controls.BrightnessPercent}%";
-        BrightnessHint.Text = "Controllo del monitor primario.";
-        ControlStatus.Text = "";
+        BrightnessValue.Text = $"{Math.Clamp(_controls.BrightnessPercent, 0, 100)}%";
+        SetControlStatus("");
     }
+
+    // =====================================================================
+    //  Widget
+    // =====================================================================
 
     private void BuildCalendar()
     {
@@ -515,7 +639,7 @@ public partial class WidgetsWindow : Window
 
             var tile = new Border
             {
-                Width = 178,
+                Width = 172,
                 Margin = new Thickness(0, 0, 8, 8),
                 Padding = new Thickness(10, 8, 10, 8),
                 Cursor = System.Windows.Input.Cursors.Hand,
@@ -628,83 +752,278 @@ public partial class WidgetsWindow : Window
         BuildCalendar();
     }
 
-    private async Task RefreshWirelessAsync(bool forceScan = false)
+    // =====================================================================
+    //  Wi-Fi e Bluetooth
+    // =====================================================================
+
+    private void SetWirelessStatus(string text)
     {
-        if (_networkBusy || _panel != WidgetsPanel.Network)
+        WirelessStatus.Text = text ?? "";
+        WirelessStatus.Visibility = string.IsNullOrWhiteSpace(text)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+    }
+
+    /// <summary>
+    /// Prima apertura: Wi-Fi e Bluetooth partono insieme, senza mettersi in
+    /// fila. Dopo, basta un aggiornamento leggero dello stato delle radio e
+    /// delle liste solo se sono vecchie.
+    /// </summary>
+    private async Task OpenWirelessAsync()
+    {
+        if (_networkOpenedOnce)
+        {
+            bool staleWifi = _wifiOn && DateTime.UtcNow - _lastWifiScan > TimeSpan.FromSeconds(20);
+            bool staleBluetooth = _bluetoothOn &&
+                                  DateTime.UtcNow - _lastBluetoothScan > TimeSpan.FromSeconds(20);
+            _ = RefreshWifiAsync(forceScan: staleWifi);
+            _ = RefreshBluetoothAsync(forceDevices: staleBluetooth);
+            return;
+        }
+
+        _networkOpenedOnce = true;
+        Task wifiTask = RefreshWifiAsync(forceScan: true);
+        Task bluetoothTask = RefreshBluetoothAsync(forceDevices: true);
+        await Task.WhenAll(wifiTask, bluetoothTask);
+    }
+
+    private async Task TickWirelessAsync()
+    {
+        if (_panel != WidgetsPanel.Network)
             return;
 
-        _networkBusy = true;
-        WirelessStatus.Text = "Aggiornamento…";
+        if (!_wifiBusy && !_wifiToggleBusy)
+        {
+            bool stale = _wifiOn && DateTime.UtcNow - _lastWifiScan > TimeSpan.FromSeconds(30);
+            _ = RefreshWifiAsync(forceScan: stale);
+        }
+
+        if (!_bluetoothBusy && !_bluetoothToggleBusy)
+        {
+            bool stale = _bluetoothOn && DateTime.UtcNow - _lastBluetoothScan > TimeSpan.FromSeconds(30);
+            _ = RefreshBluetoothAsync(forceDevices: stale);
+        }
+
+        await Task.CompletedTask;
+    }
+
+    private async Task RefreshWifiAsync(bool forceScan)
+    {
+        if (_wifiToggleBusy || _wifiBusy)
+            return;
+
+        int version = ++_wifiVersion;
+        _wifiBusy = true;
+        WifiRefreshButton.IsEnabled = false;
+        UpdateWifiVisuals();
         try
         {
             RadioStateInfo wifi = await _wireless.GetWifiStateAsync();
+            if (version != _wifiVersion)
+                return;
+
+            _wifiKnown = true;
+            _wifiSupported = wifi.Supported;
+            _wifiOn = wifi.On;
             SetSwitchSilently(WifiSwitch, wifi.On);
-            WifiSwitch.IsEnabled = wifi.Supported;
-            WifiStateText.Text = !wifi.Supported
-                ? "Nessuna scheda Wi-Fi rilevata."
-                : wifi.On ? "Wi-Fi attivo" : "Wi-Fi disattivato";
+            WifiSwitch.IsEnabled = wifi.Supported && !_wifiToggleBusy;
 
-            if (wifi.On &&
-                (forceScan || DateTime.UtcNow - _lastWifiScan > TimeSpan.FromSeconds(15)))
-            {
-                _lastWifiScan = DateTime.UtcNow;
-                _wifiNetworks.Clear();
-                IReadOnlyList<WifiNetworkItem> networks = await _wireless.ScanWifiAsync();
-                foreach (WifiNetworkItem network in networks)
-                    _wifiNetworks.Add(network);
-            }
-            else if (!wifi.On)
+            if (!wifi.Supported || !wifi.On)
             {
                 _wifiNetworks.Clear();
+                _lastWifiScan = DateTime.MinValue;
+                return;
             }
 
-            WifiEmptyText.Text = !wifi.Supported
-                ? "Collega una scheda Wi-Fi per vedere le reti."
-                : wifi.On
-                    ? "Nessuna rete trovata. Premi Aggiorna reti."
-                    : "Attiva il Wi-Fi per vedere le reti.";
-            WifiEmptyText.Visibility = _wifiNetworks.Count == 0
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+            if (!forceScan && _wifiNetworks.Count > 0 &&
+                DateTime.UtcNow - _lastWifiScan < TimeSpan.FromSeconds(8))
+                return;
 
-            RadioStateInfo bluetooth = await _wireless.GetBluetoothStateAsync();
-            SetSwitchSilently(BluetoothSwitch, bluetooth.On);
-            BluetoothSwitch.IsEnabled = bluetooth.Supported;
-            BluetoothStateText.Text = !bluetooth.Supported
-                ? "Nessuna radio Bluetooth rilevata."
-                : bluetooth.On ? "Bluetooth attivo" : "Bluetooth disattivato";
+            IReadOnlyList<WifiNetworkItem> networks = await _wireless.ScanWifiAsync();
+            if (version != _wifiVersion)
+                return;
 
-            _bluetoothDevices.Clear();
-            if (bluetooth.On)
-            {
-                IReadOnlyList<BluetoothDeviceItem> devices = await _wireless.GetBluetoothDevicesAsync();
-                foreach (BluetoothDeviceItem device in devices)
-                    _bluetoothDevices.Add(device);
-            }
-
-            BluetoothEmptyText.Text = !bluetooth.Supported
-                ? "Nessuna radio Bluetooth rilevata."
-                : bluetooth.On
-                    ? "Nessun dispositivo associato. Usa Gestisci dispositivi per associarne uno."
-                    : "Attiva il Bluetooth per vedere i dispositivi.";
-            BluetoothEmptyText.Visibility = _bluetoothDevices.Count == 0
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-
-            if (_wifiNetworks.Count == 0 && !string.IsNullOrWhiteSpace(_wireless.LastMessage))
-                WirelessStatus.Text = _wireless.LastMessage;
-            else
-                WirelessStatus.Text = "";
+            _lastWifiScan = DateTime.UtcNow;
+            MergeInto(_wifiNetworks, networks);
+            if (networks.Count == 0 && !string.IsNullOrWhiteSpace(_wireless.LastMessage))
+                SetWirelessStatus(_wireless.LastMessage);
+            else if (networks.Count > 0 && WirelessStatus.Text.StartsWith("Aggiornamento", StringComparison.Ordinal))
+                SetWirelessStatus("");
         }
         catch (Exception ex)
         {
-            WirelessStatus.Text = "Aggiornamento non riuscito: " + ex.Message;
-            Log.Write("Wireless panel refresh failed: " + ex.Message);
+            if (version == _wifiVersion)
+            {
+                SetWirelessStatus("Aggiornamento Wi-Fi non riuscito: " + ex.Message);
+                Log.Write("Wi-Fi panel refresh failed: " + ex.Message);
+            }
         }
         finally
         {
-            _networkBusy = false;
+            if (version == _wifiVersion)
+            {
+                _wifiBusy = false;
+                WifiRefreshButton.IsEnabled = true;
+                UpdateWifiVisuals();
+            }
         }
+    }
+
+    private async Task RefreshBluetoothAsync(bool forceDevices)
+    {
+        if (_bluetoothToggleBusy || _bluetoothBusy)
+            return;
+
+        int version = ++_bluetoothVersion;
+        _bluetoothBusy = true;
+        BluetoothRefreshButton.IsEnabled = false;
+        UpdateBluetoothVisuals();
+        try
+        {
+            RadioStateInfo bluetooth = await _wireless.GetBluetoothStateAsync();
+            if (version != _bluetoothVersion)
+                return;
+
+            _bluetoothKnown = true;
+            _bluetoothSupported = bluetooth.Supported;
+            _bluetoothOn = bluetooth.On;
+            SetSwitchSilently(BluetoothSwitch, bluetooth.On);
+            BluetoothSwitch.IsEnabled = bluetooth.Supported && !_bluetoothToggleBusy;
+
+            if (!bluetooth.Supported || !bluetooth.On)
+            {
+                _bluetoothDevices.Clear();
+                _lastBluetoothScan = DateTime.MinValue;
+                return;
+            }
+
+            if (!forceDevices && _bluetoothDevices.Count > 0 &&
+                DateTime.UtcNow - _lastBluetoothScan < TimeSpan.FromSeconds(8))
+                return;
+
+            IReadOnlyList<BluetoothDeviceItem> devices = await _wireless.GetBluetoothDevicesAsync();
+            if (version != _bluetoothVersion)
+                return;
+
+            _lastBluetoothScan = DateTime.UtcNow;
+            MergeInto(_bluetoothDevices, devices);
+        }
+        catch (Exception ex)
+        {
+            if (version == _bluetoothVersion)
+                Log.Write("Bluetooth panel refresh failed: " + ex.Message);
+        }
+        finally
+        {
+            if (version == _bluetoothVersion)
+            {
+                _bluetoothBusy = false;
+                BluetoothRefreshButton.IsEnabled = true;
+                UpdateBluetoothVisuals();
+            }
+        }
+    }
+
+    private static void MergeInto<T>(ObservableCollection<T> target, IReadOnlyList<T> fresh)
+    {
+        for (int i = 0; i < fresh.Count; i++)
+        {
+            if (i < target.Count)
+            {
+                if (!EqualityComparer<T>.Default.Equals(target[i], fresh[i]))
+                    target[i] = fresh[i];
+            }
+            else
+            {
+                target.Add(fresh[i]);
+            }
+        }
+
+        while (target.Count > fresh.Count)
+            target.RemoveAt(target.Count - 1);
+    }
+
+    private void UpdateWifiVisuals()
+    {
+        if (WifiStateText is null)
+            return;
+
+        int count = _wifiNetworks.Count;
+        WifiNetworkItem? current = _wifiNetworks.FirstOrDefault(network => network.IsConnected);
+
+        WifiStateText.Text = !_wifiKnown
+            ? "Controllo Wi-Fi…"
+            : !_wifiSupported
+                ? "Nessuna scheda Wi-Fi"
+                : !_wifiOn
+                    ? "Wi-Fi disattivato"
+                    : current is not null
+                        ? $"Connesso a {current.Name} · {current.Signal}%"
+                        : _wifiBusy
+                            ? count == 0 ? "Ricerca reti…" : "Wi-Fi attivo · aggiorno…"
+                            : count > 0
+                                ? count == 1 ? "Wi-Fi attivo · 1 rete" : $"Wi-Fi attivo · {count} reti"
+                                : "Wi-Fi attivo · nessuna rete";
+
+        string empty = !_wifiKnown
+            ? ""
+            : !_wifiSupported
+                ? "Collega una scheda Wi-Fi per vedere le reti."
+                : !_wifiOn
+                    ? "Attiva il Wi-Fi per vedere le reti disponibili."
+                    : _wifiBusy && count == 0
+                        ? "Ricerca reti in corso…"
+                        : count == 0
+                            ? "Nessuna rete trovata. Premi Aggiorna per cercare di nuovo."
+                            : "";
+
+        WifiEmptyText.Text = empty;
+        WifiEmptyText.Visibility = empty.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        WifiListScroller.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        WifiListScroller.MaxHeight = WifiListMaxHeight;
+
+        if (_pendingWifi is not null && _wifiKnown && (!_wifiOn || !_wifiSupported))
+            HideWifiPasswordPrompt();
+    }
+
+    private void UpdateBluetoothVisuals()
+    {
+        if (BluetoothStateText is null)
+            return;
+
+        int count = _bluetoothDevices.Count;
+        int connected = _bluetoothDevices.Count(device => device.IsConnected);
+
+        BluetoothStateText.Text = !_bluetoothKnown
+            ? "Controllo Bluetooth…"
+            : !_bluetoothSupported
+                ? "Nessuna radio Bluetooth"
+                : !_bluetoothOn
+                    ? "Bluetooth disattivato"
+                    : connected > 0
+                        ? connected == 1 ? "1 dispositivo connesso" : $"{connected} dispositivi connessi"
+                        : _bluetoothBusy
+                            ? count == 0 ? "Ricerca dispositivi…" : "Bluetooth attivo · aggiorno…"
+                            : count > 0
+                                ? count == 1 ? "1 dispositivo associato" : $"{count} dispositivi associati"
+                                : "Bluetooth attivo · nessun dispositivo";
+
+        string empty = !_bluetoothKnown
+            ? ""
+            : !_bluetoothSupported
+                ? "Nessuna radio Bluetooth su questo PC."
+                : !_bluetoothOn
+                    ? "Attiva il Bluetooth per vedere i dispositivi associati."
+                    : _bluetoothBusy && count == 0
+                        ? "Ricerca dispositivi in corso…"
+                        : count == 0
+                            ? "Nessun dispositivo associato. Usa Gestisci per associarne uno."
+                            : "";
+
+        BluetoothEmptyText.Text = empty;
+        BluetoothEmptyText.Visibility = empty.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        BluetoothListScroller.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        BluetoothListScroller.MaxHeight = BluetoothListMaxHeight;
     }
 
     private void SetSwitchSilently(CheckBox box, bool value)
@@ -716,33 +1035,123 @@ public partial class WidgetsWindow : Window
 
     private async void OnWifiToggle(object sender, RoutedEventArgs e)
     {
-        if (_suppressWirelessEvents || _networkBusy)
+        if (_suppressWirelessEvents || _wifiToggleBusy || _wifiConnectBusy)
             return;
 
-        bool on = WifiSwitch.IsChecked == true;
+        bool target = WifiSwitch.IsChecked == true;
+        _wifiToggleBusy = true;
+        _wifiVersion++; // eventuali ricerche in corso non devono più toccare la UI
+        _wifiBusy = false;
+        WifiRefreshButton.IsEnabled = true;
         WifiSwitch.IsEnabled = false;
-        await _wireless.SetWifiAsync(on);
-        await Task.Delay(1200);
-        await RefreshWirelessAsync(forceScan: true);
-        WirelessStatus.Text = _wireless.LastMessage;
+        UpdateWifiVisuals();
+
+        try
+        {
+            await _wireless.SetWifiAsync(target);
+            SetWirelessStatus(_wireless.LastMessage);
+
+            // La radio impiega qualche istante a cambiare stato: si aspetta che
+            // il sistema riporti lo stato richiesto, invece di un ritardo fisso.
+            RadioStateInfo state = default;
+            for (int i = 0; i < 12; i++)
+            {
+                await Task.Delay(220);
+                state = await _wireless.GetWifiStateAsync();
+                if (!state.Supported || state.On == target)
+                    break;
+            }
+
+            if (!state.Supported)
+                state = await _wireless.GetWifiStateAsync();
+
+            _wifiKnown = true;
+            _wifiSupported = state.Supported;
+            _wifiOn = state.On;
+            SetSwitchSilently(WifiSwitch, state.On);
+            if (!state.On)
+            {
+                HideWifiPasswordPrompt();
+                _wifiNetworks.Clear();
+                _lastWifiScan = DateTime.MinValue;
+            }
+        }
+        finally
+        {
+            _wifiToggleBusy = false;
+            WifiSwitch.IsEnabled = _wifiSupported;
+            UpdateWifiVisuals();
+        }
+
+        if (_wifiOn)
+            _ = RefreshWifiAsync(forceScan: true);
     }
 
     private async void OnBluetoothToggle(object sender, RoutedEventArgs e)
     {
-        if (_suppressWirelessEvents || _networkBusy)
+        if (_suppressWirelessEvents || _bluetoothToggleBusy)
             return;
 
-        bool on = BluetoothSwitch.IsChecked == true;
+        bool target = BluetoothSwitch.IsChecked == true;
+        _bluetoothToggleBusy = true;
+        _bluetoothVersion++;
+        _bluetoothBusy = false;
+        BluetoothRefreshButton.IsEnabled = true;
         BluetoothSwitch.IsEnabled = false;
-        await _wireless.SetBluetoothAsync(on);
-        await Task.Delay(900);
-        await RefreshWirelessAsync();
-        WirelessStatus.Text = _wireless.LastMessage;
+        UpdateBluetoothVisuals();
+
+        try
+        {
+            await _wireless.SetBluetoothAsync(target);
+            SetWirelessStatus(_wireless.LastMessage);
+
+            RadioStateInfo state = default;
+            for (int i = 0; i < 12; i++)
+            {
+                await Task.Delay(200);
+                state = await _wireless.GetBluetoothStateAsync();
+                if (!state.Supported || state.On == target)
+                    break;
+            }
+
+            if (!state.Supported)
+                state = await _wireless.GetBluetoothStateAsync();
+
+            _bluetoothKnown = true;
+            _bluetoothSupported = state.Supported;
+            _bluetoothOn = state.On;
+            SetSwitchSilently(BluetoothSwitch, state.On);
+            if (!state.On)
+            {
+                _bluetoothDevices.Clear();
+                _lastBluetoothScan = DateTime.MinValue;
+            }
+        }
+        finally
+        {
+            _bluetoothToggleBusy = false;
+            BluetoothSwitch.IsEnabled = _bluetoothSupported;
+            UpdateBluetoothVisuals();
+        }
+
+        if (_bluetoothOn)
+            _ = RefreshBluetoothAsync(forceDevices: true);
     }
 
     private async void OnRefreshWireless(object sender, RoutedEventArgs e)
     {
-        await RefreshWirelessAsync(forceScan: true);
+        SetWirelessStatus("Aggiornamento…");
+        await RefreshWifiAsync(forceScan: true);
+        if (_wifiNetworks.Count > 0)
+            SetWirelessStatus("");
+    }
+
+    private async void OnRefreshBluetooth(object sender, RoutedEventArgs e)
+    {
+        SetWirelessStatus("Aggiornamento…");
+        await RefreshBluetoothAsync(forceDevices: true);
+        if (_bluetoothDevices.Count > 0)
+            SetWirelessStatus("");
     }
 
     private async void OnWifiNetworkClick(object sender, RoutedEventArgs e)
@@ -750,30 +1159,161 @@ public partial class WidgetsWindow : Window
         if (sender is not Button { Tag: WifiNetworkItem network })
             return;
 
-        string message = await _wireless.ConnectWifiAsync(network);
-        WirelessStatus.Text = message;
-        await Task.Delay(1800);
-        await RefreshWirelessAsync(forceScan: true);
-        WirelessStatus.Text = message;
+        HideWifiPasswordPrompt();
+        if (network.IsConnected)
+            return;
+
+        if (network.IsSecure && !network.IsSaved)
+        {
+            ShowWifiPasswordPrompt(network);
+            return;
+        }
+
+        await ConnectWifiAsync(network);
+    }
+
+    /// <summary>Connessione a una rete salvata o aperta (senza chiedere password).</summary>
+    private async Task ConnectWifiAsync(WifiNetworkItem network)
+    {
+        if (_wifiConnectBusy)
+            return;
+
+        _wifiConnectBusy = true;
+        SetWirelessStatus($"Connessione a {network.Name}…");
+        try
+        {
+            WifiConnectResult result = await _wireless.ConnectWifiAsync(network);
+            SetWirelessStatus(result.Message);
+            if (result.Ok)
+            {
+                _lastWifiScan = DateTime.MinValue;
+                _ = RefreshWifiAsync(forceScan: true);
+            }
+        }
+        finally
+        {
+            _wifiConnectBusy = false;
+        }
+    }
+
+    private void ShowWifiPasswordPrompt(WifiNetworkItem network)
+    {
+        _pendingWifi = network;
+        WifiPasswordTitle.Text = $"Password per «{network.Name}»";
+        WifiPasswordBox.Password = "";
+        HideWifiPasswordError();
+        WifiPasswordPanel.Visibility = Visibility.Visible;
+        Dispatcher.InvokeAsync(() =>
+        {
+            WifiPasswordPanel.BringIntoView();
+            WifiPasswordBox.Focus();
+            Keyboard.Focus(WifiPasswordBox);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void HideWifiPasswordPrompt()
+    {
+        _pendingWifi = null;
+        WifiPasswordPanel.Visibility = Visibility.Collapsed;
+        HideWifiPasswordError();
+    }
+
+    private void ShowWifiPasswordError(string message)
+    {
+        WifiPasswordError.Text = message;
+        WifiPasswordError.Visibility = Visibility.Visible;
+    }
+
+    private void HideWifiPasswordError()
+    {
+        WifiPasswordError.Text = "";
+        WifiPasswordError.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnWifiPasswordCancel(object sender, RoutedEventArgs e) => HideWifiPasswordPrompt();
+
+    private void OnWifiPasswordConnect(object sender, RoutedEventArgs e) => _ = SubmitWifiPasswordAsync();
+
+    private void OnWifiPasswordKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            _ = SubmitWifiPasswordAsync();
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            HideWifiPasswordPrompt();
+        }
+    }
+
+    private async Task SubmitWifiPasswordAsync()
+    {
+        if (_pendingWifi is not { } network || _wifiConnectBusy)
+            return;
+
+        string password = WifiPasswordBox.Password;
+        if (password.Length == 0)
+        {
+            ShowWifiPasswordError("Inserisci la password.");
+            WifiPasswordBox.Focus();
+            return;
+        }
+
+        bool wep = WirelessPanelService.IsWepSecurity(network.Auth, network.Encryption);
+        if (!wep && password.Length < 8)
+        {
+            ShowWifiPasswordError("La password WPA deve avere almeno 8 caratteri.");
+            WifiPasswordBox.Focus();
+            return;
+        }
+
+        HideWifiPasswordError();
+        _wifiConnectBusy = true;
+        WifiPasswordConnectButton.IsEnabled = false;
+        WifiPasswordConnectButton.Content = "Connessione…";
+        try
+        {
+            WifiConnectResult result = await _wireless.ConnectWifiAsync(network, password);
+            if (result.Ok)
+            {
+                HideWifiPasswordPrompt();
+                SetWirelessStatus(result.Message);
+                _lastWifiScan = DateTime.MinValue;
+                _ = RefreshWifiAsync(forceScan: true);
+            }
+            else
+            {
+                ShowWifiPasswordError(result.Message);
+                WifiPasswordBox.Focus();
+                WifiPasswordBox.SelectAll();
+            }
+        }
+        finally
+        {
+            _wifiConnectBusy = false;
+            WifiPasswordConnectButton.IsEnabled = true;
+            WifiPasswordConnectButton.Content = "Connetti";
+        }
     }
 
     private void OnBluetoothDeviceClick(object sender, RoutedEventArgs e)
     {
         WirelessPanelService.OpenBluetoothSettings();
-        WirelessStatus.Text = "Gestisci il dispositivo dalle impostazioni Bluetooth di Windows.";
+        SetWirelessStatus("Gestisci il dispositivo dalle impostazioni Bluetooth di Windows.");
     }
 
     private void OnOpenWifiSettings(object sender, RoutedEventArgs e)
     {
         WirelessPanelService.OpenWifiSettings();
-        WirelessStatus.Text = "Impostazioni Wi-Fi di Windows aperte.";
+        SetWirelessStatus("Impostazioni Wi-Fi di Windows aperte.");
     }
 
     private void OnOpenBluetoothSettings(object sender, RoutedEventArgs e)
     {
         WirelessPanelService.OpenBluetoothSettings();
-        WirelessStatus.Text = "Impostazioni Bluetooth di Windows aperte.";
+        SetWirelessStatus("Impostazioni Bluetooth di Windows aperte.");
     }
 
-    private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 }
