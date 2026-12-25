@@ -17,6 +17,9 @@
                             UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
 
+    <!-- Ricerca (720 DIP di larghezza): scheda materiale piena, campo di input
+         dentro una superficie tonalmente più bassa, risultati e riquadro
+         intelligente con lo stesso raggio. -->
     <Grid>
         <Border x:Name="Card" Width="720" Margin="12" HorizontalAlignment="Center" VerticalAlignment="Center"
                 CornerRadius="{DynamicResource S.CardRadius}" Background="{DynamicResource S.CardBg}"
@@ -35,16 +38,16 @@
                 <Grid x:Name="HeaderDragArea" Margin="4,2,4,14" Background="Transparent"
                       Cursor="SizeAll" ToolTip="Trascina per spostare la ricerca">
                     <StackPanel Orientation="Horizontal">
-                        <Border Width="34" Height="34" CornerRadius="{DynamicResource S.InnerRadius}"
-                                Background="{DynamicResource C.AccentGrad}">
-                            <UniformGrid Rows="2" Columns="2" Width="14" Height="14">
-                                <Ellipse Width="4" Height="4" Fill="{DynamicResource C.OnAccent}" Margin="1.2" />
-                                <Ellipse Width="4" Height="4" Fill="{DynamicResource C.OnAccent}" Margin="1.2" />
-                                <Ellipse Width="4" Height="4" Fill="{DynamicResource C.OnAccent}" Margin="1.2" />
-                                <Ellipse Width="4" Height="4" Fill="{DynamicResource C.OnAccent}" Margin="1.2" />
+                        <Border Width="34" Height="34" CornerRadius="10"
+                                Background="{DynamicResource C.PrimaryContainer}">
+                            <UniformGrid Rows="2" Columns="2" Width="13" Height="13">
+                                <Border Margin="1" CornerRadius="1.5" Background="{DynamicResource C.OnPrimaryContainer}" />
+                                <Border Margin="1" CornerRadius="1.5" Background="{DynamicResource C.OnPrimaryContainer}" />
+                                <Border Margin="1" CornerRadius="1.5" Background="{DynamicResource C.OnPrimaryContainer}" />
+                                <Border Margin="1" CornerRadius="1.5" Background="{DynamicResource C.OnPrimaryContainer}" />
                             </UniformGrid>
                         </Border>
-                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="Nebula" FontWeight="{DynamicResource S.TitleWeight}" FontSize="14"
                                        Foreground="{DynamicResource C.Text}" />
                             <TextBlock x:Name="CaptionText" Text="Cerca, calcola, comanda o chiedi — senza web" FontSize="10.5"
@@ -53,33 +56,34 @@
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button Style="{StaticResource IconButton}" Width="28" Height="28"
+                        <Button Style="{StaticResource IconButton}" Width="30" Height="30"
                                 Click="OnOpenStudio" ToolTip="Apri Studio"
                                 AutomationProperties.Name="Apri Studio dalla ricerca">
-                            <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                            <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons" FontSize="13" />
                         </Button>
-                        <Border Background="{DynamicResource C.Hover}" CornerRadius="{DynamicResource S.ControlRadius}"
+                        <Border Background="{DynamicResource C.SurfaceLow}" CornerRadius="7"
+                                BorderBrush="{DynamicResource C.OutlineVariant}" BorderThickness="1"
                                 Padding="7,3" Margin="6,0,0,0">
-                            <TextBlock Text="ESC" FontSize="9.5" Foreground="{DynamicResource C.TextMuted}" />
+                            <TextBlock Text="ESC" FontSize="9" Foreground="{DynamicResource C.TextMuted}" />
                         </Border>
                         <views:CaptionButtons ShowMaximize="False" Margin="6,0,0,0" />
                     </StackPanel>
                 </Grid>
 
-                <Border CornerRadius="{DynamicResource S.InnerRadius}" Background="{DynamicResource S.InnerBg}"
+                <Border CornerRadius="14" Background="{DynamicResource S.InnerBg}"
                         BorderBrush="{DynamicResource S.InnerBorder}"
-                        BorderThickness="{DynamicResource S.BorderThickness}" Padding="13,2">
+                        BorderThickness="{DynamicResource S.BorderThickness}" Padding="14,2">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons" FontSize="18"
+                        <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons" FontSize="17"
                                    Foreground="{DynamicResource C.TextMuted}" VerticalAlignment="Center"
                                    Margin="2,0,10,0" />
                         <Grid Grid.Column="1">
                             <TextBox x:Name="SearchBox" Style="{StaticResource Input}" Background="Transparent"
-                                     BorderThickness="0" Padding="0,10" FontSize="17"
+                                     BorderThickness="0" Padding="0,11" FontSize="17"
                                      AutomationProperties.Name="Ricerca"
                                      TextChanged="OnSearchTextChanged" />
                             <TextBlock x:Name="Placeholder" Text="Cerca, calcola o chiedi qualcosa…"
@@ -102,10 +106,10 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Border Width="34" Height="34" CornerRadius="{DynamicResource S.InnerRadius}"
-                                Background="{DynamicResource C.AccentGrad}" VerticalAlignment="Top">
+                        <Border Width="34" Height="34" CornerRadius="10"
+                                Background="{DynamicResource C.PrimaryContainer}" VerticalAlignment="Top">
                             <TextBlock x:Name="SmartGlyph" FontFamily="Segoe Fluent Icons" FontSize="15"
-                                       Foreground="{DynamicResource C.OnAccent}"
+                                       Foreground="{DynamicResource C.OnPrimaryContainer}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Grid.Column="1" Margin="12,0,10,0">
@@ -139,13 +143,14 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Border Width="30" Height="30" CornerRadius="{DynamicResource S.InnerRadius}"
-                                        Background="{DynamicResource C.Hover}">
+                                <Border Width="32" Height="32" CornerRadius="9"
+                                        Background="{DynamicResource C.SurfaceLow}"
+                                        BorderBrush="{DynamicResource C.OutlineVariant}" BorderThickness="1">
                                     <Grid>
                                         <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons"
                                                    FontSize="14" Foreground="{DynamicResource C.TextMuted}"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        <Image Source="{Binding Icon}" Width="22" Height="22"
+                                        <Image Source="{Binding Icon}" Width="21" Height="21"
                                                RenderOptions.BitmapScalingMode="HighQuality" />
                                     </Grid>
                                 </Border>
@@ -153,8 +158,8 @@
                                     <TextBlock Text="{Binding Name}" FontSize="13.5"
                                                Foreground="{DynamicResource C.Text}"
                                                TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Subtitle}" FontSize="9.5"
-                                               Foreground="{DynamicResource C.TextFaint}"
+                                    <TextBlock Text="{Binding Subtitle}" FontSize="10"
+                                               Foreground="{DynamicResource C.TextMuted}"
                                                TextTrimming="CharacterEllipsis"
                                                Visibility="{Binding Subtitle, Converter={StaticResource EmptyStringCollapsed}}" />
                                 </StackPanel>
@@ -168,10 +173,13 @@
 
                 <TextBlock x:Name="EmptyText" Text="Nessun risultato. Prova un'app, un calcolo come 15% di 240, un comando come «dock in alto» o una domanda."
                            Foreground="{DynamicResource C.TextMuted}" FontSize="12.5"
-                           HorizontalAlignment="Center" Margin="0,26" Visibility="Collapsed" />
+                           TextWrapping="Wrap" TextAlignment="Center"
+                           HorizontalAlignment="Center" Margin="12,26" Visibility="Collapsed" />
 
-                <Grid Margin="6,12,6,0">
-                    <TextBlock Text="↑ ↓  naviga      Invio  apri o esegui      Shift+Invio  cartella      Esc  chiudi" FontSize="10.5"
+                <Border Height="1" Margin="2,14,2,10" Background="{DynamicResource C.Divider}" />
+
+                <Grid Margin="6,0,6,0">
+                    <TextBlock Text="↑ ↓  naviga    ·    Invio  apri o esegui    ·    Shift+Invio  cartella    ·    Esc  chiudi" FontSize="10.5"
                                Foreground="{DynamicResource C.TextFaint}" />
                     <TextBlock x:Name="CountText" FontSize="10.5" HorizontalAlignment="Right"
                                Foreground="{DynamicResource C.TextFaint}" />

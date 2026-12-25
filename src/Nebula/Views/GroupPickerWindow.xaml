@@ -17,8 +17,8 @@
                             UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
 
-    <Border Background="{DynamicResource C.Bg}" BorderBrush="{DynamicResource C.Stroke}"
-            BorderThickness="1" CornerRadius="18" Margin="18">
+    <Border Background="{DynamicResource C.Bg}" BorderBrush="{DynamicResource C.OutlineVariant}"
+            BorderThickness="1" CornerRadius="22" Margin="18">
 
         <Grid Margin="22">
             <Grid.RowDefinitions>
@@ -40,8 +40,8 @@
                                       HorizontalAlignment="Right" VerticalAlignment="Top" />
             </Grid>
 
-            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="12,10" Margin="0,18,0,10"
-                    Background="{DynamicResource C.Hover}">
+            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="13,11" Margin="0,18,0,10"
+                    Background="{DynamicResource S.InnerBg}">
                 <TextBlock Text="Le finestre protette, elevate o UWP non compaiono: Nebula non può controllarle in sicurezza."
                            Style="{StaticResource T.Caption}" />
             </Border>
@@ -51,8 +51,8 @@
                 <ItemsControl x:Name="WindowItems">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border BorderBrush="{DynamicResource C.StrokeSoft}"
-                                    BorderThickness="0,0,0,1" Padding="8,7">
+                            <Border BorderBrush="{DynamicResource C.Divider}"
+                                    BorderThickness="0,0,0,1" Padding="8,8">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -61,7 +61,8 @@
                                     </Grid.ColumnDefinitions>
 
                                     <Border Width="34" Height="34" CornerRadius="9"
-                                            Background="{DynamicResource C.Hover}"
+                                            Background="{DynamicResource C.SurfaceLow}"
+                                            BorderBrush="{DynamicResource C.OutlineVariant}" BorderThickness="1"
                                             VerticalAlignment="Center">
                                         <Image Source="{Binding Candidate.Icon}" Width="22" Height="22"
                                                RenderOptions.BitmapScalingMode="HighQuality" />

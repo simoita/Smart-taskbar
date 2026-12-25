@@ -37,10 +37,13 @@ public partial class IslandWindow : Window
     private bool _expanded;
     private bool _pinned;
     private bool _dragHover;
-    private double _compactWidth = 250;
-    private double _compactHeight = 42;
-    private double _expandedWidth = 440;
-    private double _expandedHeight = 500;
+    // Misure della dockbar (DIP): compatta 256×44, espansa 448 di larghezza.
+    // Dentro la barra eredita slot e altezza delle icone (CapsuleCompactWidth,
+    // CapsuleHeight); flottante usa queste proporzioni, scalate da IslandScale.
+    private double _compactWidth = 256;
+    private double _compactHeight = 44;
+    private double _expandedWidth = 448;
+    private double _expandedHeight = 520;
 
     private Point _shelfDragStart;
     private ShelfItem? _shelfDragItem;
@@ -237,13 +240,13 @@ public partial class IslandWindow : Window
         // Inside the bar the capsule uses the bar's own slot width and a height
         // equal to the icon row: a shorter pill with a different radius read as
         // a control from another app. Floating keeps its own footprint.
-        _compactWidth = inBar ? _dock.CapsuleCompactWidth : 250 * scale;
-        _compactHeight = inBar ? _dock.CapsuleHeight : 42 * scale;
+        _compactWidth = inBar ? _dock.CapsuleCompactWidth : 256 * scale;
+        _compactHeight = inBar ? _dock.CapsuleHeight : 44 * scale;
 
         // The expanded content does not scale with the font: its labels are
         // fixed DIPs. Scaling the panel down clipped the action row, scaling it
         // up left a void under the controls, so the panel keeps a floor.
-        _expandedWidth = Math.Max(440 * scale, 420);
+        _expandedWidth = Math.Max(448 * scale, 440);
         _expandedHeight = ComputeExpandedHeight();
         AppliedStyleKey = style;
 
@@ -291,13 +294,15 @@ public partial class IslandWindow : Window
         if (InTaskbar)
             return expanded ? _dock.ShellRadiusValue : _dock.CapsuleRadiusValue;
 
+        // Flottante: 16 px da compatta (24 da espansa), 12 nel profilo minimo,
+        // pillola solo nello stile omonimo. Non supera mai metà altezza.
         double scale = Math.Clamp(_dock.Settings.IslandScale, 0.8, 1.3);
         double height = expanded ? _expandedHeight : _compactHeight;
         double radius = AppliedStyleKey switch
         {
-            "pill" => expanded ? 30 * scale : _compactHeight / 2,
-            "minimal" => (expanded ? 14 : 10) * scale,
-            _ => (expanded ? 24 : 20) * scale
+            "pill" => expanded ? 28 * scale : _compactHeight / 2,
+            "minimal" => (expanded ? 18 : 12) * scale,
+            _ => (expanded ? 24 : 16) * scale
         };
 
         return Math.Min(radius, height / 2);
@@ -313,8 +318,8 @@ public partial class IslandWindow : Window
         double inner = Math.Max(0, radius - 1);
 
         Capsule.CornerRadius = new CornerRadius(radius);
-        IslandGlow.CornerRadius = new CornerRadius(radius);
-        IslandGlow2.CornerRadius = new CornerRadius(radius);
+        IslandGlow.CornerRadius = new CornerRadius(inner);
+        IslandGlow2.CornerRadius = new CornerRadius(inner);
         IslandTint.CornerRadius = new CornerRadius(inner);
         IslandGrain.CornerRadius = new CornerRadius(inner);
         IslandHighlight.CornerRadius = new CornerRadius(inner);
@@ -330,7 +335,9 @@ public partial class IslandWindow : Window
 
     private double ComputeExpandedHeight()
     {
-        double content = 150;
+        // Base: margine 12+12, intestazione 37, scheda sistema 74, riga azioni
+        // 40 e un margine di sicurezza.
+        double content = 182;
 
         // Sections grow with what they actually contain: one download does not
         // reserve room for four, and an empty drawer reserves nothing.
@@ -343,8 +350,9 @@ public partial class IslandWindow : Window
             content += 46 + Math.Min(150, rows * 42);
         }
 
+        // Scheda media/volume: 44 di contenuto, 10 di stacco e 4 di margine.
         if (_dock.Settings.IslandShowControls)
-            content += 42;
+            content += 58;
 
         // The content is measured in DIPs and does not scale, so scaling the
         // height left empty bands at 1.3 and clipped rows at 0.8. The minimum
@@ -467,15 +475,15 @@ public partial class IslandWindow : Window
         {
             Capsule.BorderBrush = FindBrush("C.Accent", Brushes.MediumPurple);
             Capsule.BorderThickness = new Thickness(2);
-            IslandGlow.Opacity = 0.55;
-            IslandGlow2.Opacity = 0.4;
+            IslandGlow.Opacity = 0.18;
+            IslandGlow2.Opacity = 0.08;
             return;
         }
 
         Capsule.BorderBrush = FindBrush("C.DockStroke", Brushes.White);
         Capsule.BorderThickness = new Thickness(1);
-        IslandGlow.Opacity = 0.34;
-        IslandGlow2.Opacity = 0.22;
+        IslandGlow.Opacity = 0.10;
+        IslandGlow2.Opacity = 0.05;
     }
 
     private void PositionIsland()

@@ -187,18 +187,19 @@ public sealed class DockItemViewModel : ObservableObject
 
     public string StateDescription => !IsRunning ? "chiusa" : IsMinimized ? "ridotta" : "aperta";
 
+    // Indicatori: punto 6 px, pillola 16×3, barra 22×3, tacca 26×2.
     public double IndicatorWidth => _settings.DockIndicatorStyle switch
     {
-        "dot" => 7,
+        "dot" => 6,
         "bar" => 22,
-        "frame" => 28,
-        _ => 14
+        "frame" => 26,
+        _ => 16
     };
 
     public double IndicatorHeight => _settings.DockIndicatorStyle switch
     {
-        "dot" => 7,
-        "bar" => 2,
+        "dot" => 6,
+        "bar" => 3,
         "frame" => 2,
         _ => 3
     };

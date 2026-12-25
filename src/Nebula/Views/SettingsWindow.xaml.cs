@@ -20,7 +20,7 @@ public partial class SettingsWindow : Window
     private static readonly Dictionary<string, (string Title, string Subtitle)> PageMeta = new()
     {
         ["simple"] = ("Semplice", "Tre preset per dimensioni e movimento; i pixel esatti solo se ti servono."),
-        ["style"] = ("Stile", "Scegli un'identità visiva, poi rifinisci vetro, forma e accento."),
+        ["style"] = ("Stile", "Scegli un'identità visiva, poi rifinisci superfici, forma e accento."),
         ["dock"] = ("Dock", "Posizione, auto-hide, integrazione con Windows e app fissate."),
         ["widgets"] = ("Widget", "Orologio, data, batteria e monitor di sistema dentro la barra."),
         ["search"] = ("Ricerca", "App, file, impostazioni, finestre e azioni, con apertura da tastiera."),
@@ -783,7 +783,7 @@ public partial class SettingsWindow : Window
             return;
 
         Chrome.Clip = new RectangleGeometry(
-            new Rect(0, 0, Chrome.ActualWidth, Chrome.ActualHeight), 20, 20);
+            new Rect(0, 0, Chrome.ActualWidth, Chrome.ActualHeight), 16, 16);
     }
 
     private void OnMinimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;

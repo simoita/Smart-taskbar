@@ -1104,9 +1104,9 @@ public partial class DockWindow : Window
         var pill = new Border
         {
             VerticalAlignment = VerticalAlignment.Center,
-            // Same corner and same gutter as the bar: the separate capsules are
-            // the bar cut into blocks, not a second visual language.
-            CornerRadius = _vm.ShellRadius,
+            // Pillole separate: stesso raccordo della barra ma limitato a 16,
+            // così anche su una barra alta restano blocchi e non pillole.
+            CornerRadius = new CornerRadius(Math.Min(16, _vm.CapsuleHeight / 2)),
             Padding = new Thickness(_vm.ShellInset, 2, _vm.ShellInset, 2),
             BorderThickness = new Thickness(_vm.DockFinish == "flat" ? 0 : 1),
             Child = content

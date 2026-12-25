@@ -66,8 +66,9 @@
                     </StackPanel>
                 </Grid>
 
-                <Border Background="{DynamicResource C.Hover}" CornerRadius="10" Padding="11,8"
-                        Margin="0,13,0,0">
+                <Border Background="{DynamicResource C.SurfaceLow}" CornerRadius="12" Padding="12,9"
+                        BorderBrush="{DynamicResource C.OutlineVariant}" BorderThickness="1"
+                        Margin="0,14,0,0">
                     <TextBlock Text="Solo superfici per-utente: IconLocation dei collegamenti, HKCU\Software\Classes e desktop.ini delle cartelle utente. I binari di System32 e le chiavi HKLM non vengono toccati."
                                Style="{StaticResource T.Caption}" />
                 </Border>
@@ -126,14 +127,14 @@
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
                                         <Border x:Name="Bg" Background="Transparent"
-                                                BorderBrush="{DynamicResource C.StrokeSoft}"
+                                                BorderBrush="{DynamicResource C.Divider}"
                                                 BorderThickness="0,0,0,1"
                                                 Padding="{TemplateBinding Padding}">
                                             <ContentPresenter />
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource C.Hover}" />
+                                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource C.SurfaceHigh}" />
                                             </Trigger>
                                             <Trigger Property="IsSelected" Value="True">
                                                 <Setter TargetName="Bg" Property="Background" Value="{DynamicResource C.AccentFaint}" />
@@ -155,8 +156,8 @@
                                 </Grid.ColumnDefinitions>
 
                                 <Border Width="34" Height="34" CornerRadius="10"
-                                        Background="{DynamicResource C.Hover}"
-                                        BorderBrush="{DynamicResource C.StrokeSoft}" BorderThickness="1">
+                                        Background="{DynamicResource C.SurfaceLow}"
+                                        BorderBrush="{DynamicResource C.OutlineVariant}" BorderThickness="1">
                                     <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons"
                                                FontSize="15" Foreground="{DynamicResource C.TextMuted}"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -168,7 +169,7 @@
                                                    FontWeight="SemiBold"
                                                    Foreground="{DynamicResource C.Text}"
                                                    TextTrimming="CharacterEllipsis" MaxWidth="300" />
-                                        <Border Background="{DynamicResource C.Hover}" CornerRadius="5"
+                                        <Border Background="{DynamicResource C.PrimaryContainer}" CornerRadius="5"
                                                 Padding="5,2" Margin="8,0,0,0">
                                             <TextBlock Text="{Binding Badge}" FontSize="8.5"
                                                        Foreground="{DynamicResource C.TextFaint}" />
@@ -224,7 +225,8 @@
             </Grid>
         </Border>
 
-        <Border Background="{DynamicResource C.Hover}" CornerRadius="11" Padding="12,9">
+        <Border Background="{DynamicResource C.SurfaceLow}" CornerRadius="12" Padding="12,9"
+                BorderBrush="{DynamicResource C.OutlineVariant}" BorderThickness="1">
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE946;" FontFamily="Segoe Fluent Icons" FontSize="12"
                            Foreground="{DynamicResource C.AccentText}" VerticalAlignment="Center" />

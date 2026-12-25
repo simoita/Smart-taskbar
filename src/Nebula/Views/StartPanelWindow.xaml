@@ -8,7 +8,7 @@
         Topmost="True" ShowInTaskbar="False" ResizeMode="NoResize"
         WindowStartupLocation="Manual" UseLayoutRounding="True" SnapsToDevicePixels="True"
         SizeToContent="WidthAndHeight"
-        FontFamily="Segoe UI Variable Text, Segoe UI"
+        FontFamily="{DynamicResource S.FontFamily}"
         PreviewKeyDown="OnPreviewKeyDown">
 
     <shell:WindowChrome.WindowChrome>
@@ -17,22 +17,24 @@
                             UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
 
+    <!-- Pannello Start: 790×640, angoli 24. Le tessere sono 94×92 con piastra
+         icona 40×40 (raggio 11); i bordi usano il raggio dei controlli. -->
     <Window.Resources>
         <DataTemplate x:Key="StartTileTemplate">
             <Button Style="{StaticResource DockAppButton}" Width="94" Height="92"
                     Margin="2,2" Tag="{Binding Path}" Click="OnTileClick"
                     ContextMenu="{Binding Menu}"
                     ToolTip="{Binding Name}">
-                <Border x:Name="TileRoot" CornerRadius="14" Background="{DynamicResource C.Card}"
-                        BorderBrush="{DynamicResource C.StrokeSoft}" BorderThickness="1"
-                        Padding="8,9" Margin="3">
+                <Border x:Name="TileRoot" CornerRadius="14" Background="{DynamicResource S.InnerBg}"
+                        BorderBrush="{DynamicResource S.InnerBorder}" BorderThickness="1"
+                        Padding="8,9" Margin="1">
                     <StackPanel>
                         <Grid Width="40" Height="40" HorizontalAlignment="Center">
-                            <Border CornerRadius="11" Background="{DynamicResource C.Hover}" />
+                            <Border CornerRadius="11" Background="{DynamicResource C.PrimaryContainer}" />
                             <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons"
-                                       FontSize="20" Foreground="{DynamicResource C.AccentText}"
+                                       FontSize="19" Foreground="{DynamicResource C.OnPrimaryContainer}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Image Source="{Binding Icon}" Width="30" Height="30"
+                            <Image Source="{Binding Icon}" Width="29" Height="29"
                                    RenderOptions.BitmapScalingMode="HighQuality"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Grid>
@@ -44,30 +46,59 @@
             </Button>
             <DataTemplate.Triggers>
                 <Trigger SourceName="TileRoot" Property="IsMouseOver" Value="True">
-                    <Setter TargetName="TileRoot" Property="Background" Value="{DynamicResource C.CardHover}" />
-                    <Setter TargetName="TileRoot" Property="BorderBrush" Value="{DynamicResource C.Accent}" />
+                    <Setter TargetName="TileRoot" Property="Background" Value="{DynamicResource C.SurfaceHigh}" />
                 </Trigger>
             </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <DataTemplate x:Key="StartResultTemplate">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Width="32" Height="32" CornerRadius="9"
+                        Background="{DynamicResource C.SurfaceLow}"
+                        BorderBrush="{DynamicResource C.OutlineVariant}" BorderThickness="1">
+                    <Grid>
+                        <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons"
+                                   FontSize="14" Foreground="{DynamicResource C.TextMuted}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Image Source="{Binding Icon}" Width="21" Height="21"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Grid>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" FontSize="13"
+                               Foreground="{DynamicResource C.Text}"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Subtitle}" FontSize="10"
+                               Foreground="{DynamicResource C.TextMuted}"
+                               TextTrimming="CharacterEllipsis"
+                               Visibility="{Binding Subtitle, Converter={StaticResource EmptyStringCollapsed}}" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="Invio" FontSize="9.5"
+                           Foreground="{DynamicResource C.TextFaint}"
+                           VerticalAlignment="Center" Margin="8,0,4,0" />
+            </Grid>
         </DataTemplate>
     </Window.Resources>
 
     <Grid>
         <Border x:Name="Panel" Width="790" Height="640" HorizontalAlignment="Center"
                 VerticalAlignment="Center"
-                CornerRadius="24" Background="#F4120F1C"
-                BorderBrush="{DynamicResource C.DockStroke}" BorderThickness="1"
+                CornerRadius="24" Background="{DynamicResource S.CardBg}"
+                BorderBrush="{DynamicResource S.CardBorder}"
+                BorderThickness="{DynamicResource S.BorderThickness}"
                 Opacity="0" RenderTransformOrigin="0.5,1">
             <Border.RenderTransform>
                 <TransformGroup>
                     <TranslateTransform x:Name="PanelDragShift" />
-                    <TranslateTransform x:Name="PanelShift" Y="18" />
+                    <TranslateTransform x:Name="PanelShift" Y="16" />
                     <ScaleTransform x:Name="PanelScale" ScaleX="1" ScaleY="1" />
                 </TransformGroup>
             </Border.RenderTransform>
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="44" ShadowDepth="16" Direction="270"
-                                  Opacity="0.6" Color="#000000" RenderingBias="Performance" />
-            </Border.Effect>
 
             <Grid>
                 <Grid.RowDefinitions>
@@ -77,40 +108,42 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <Grid x:Name="HeaderDragArea" Margin="24,20,18,4" Background="Transparent"
+                <Grid x:Name="HeaderDragArea" Margin="26,22,18,4" Background="Transparent"
                       Cursor="SizeAll" ToolTip="Trascina per spostare il pannello">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Width="38" Height="38" CornerRadius="12"
-                                Background="{DynamicResource C.AccentGrad}">
-                            <UniformGrid Rows="2" Columns="2" Width="14" Height="14">
-                                <Ellipse Width="4" Height="4" Fill="{DynamicResource C.OnAccent}" Margin="1.2" />
-                                <Ellipse Width="4" Height="4" Fill="{DynamicResource C.OnAccent}" Margin="1.2" />
-                                <Ellipse Width="4" Height="4" Fill="{DynamicResource C.OnAccent}" Margin="1.2" />
-                                <Ellipse Width="4" Height="4" Fill="{DynamicResource C.OnAccent}" Margin="1.2" />
+                        <Border Width="40" Height="40" CornerRadius="11"
+                                Background="{DynamicResource C.PrimaryContainer}">
+                            <UniformGrid Rows="2" Columns="2" Width="15" Height="15">
+                                <Border Margin="1.2" CornerRadius="2" Background="{DynamicResource C.OnPrimaryContainer}" />
+                                <Border Margin="1.2" CornerRadius="2" Background="{DynamicResource C.OnPrimaryContainer}" />
+                                <Border Margin="1.2" CornerRadius="2" Background="{DynamicResource C.OnPrimaryContainer}" />
+                                <Border Margin="1.2" CornerRadius="2" Background="{DynamicResource C.OnPrimaryContainer}" />
                             </UniformGrid>
                         </Border>
-                        <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
+                        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding TimeText}" FontSize="19" FontWeight="SemiBold"
                                        Foreground="{DynamicResource C.Text}"
                                        Typography.NumeralAlignment="Tabular" />
-                            <TextBlock Text="{Binding DateText}" FontSize="10.5"
+                            <TextBlock Text="{Binding DateText}" FontSize="11"
                                        Foreground="{DynamicResource C.TextMuted}" />
                         </StackPanel>
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button Style="{StaticResource IconButton}" Width="30" Height="30"
-                                ToolTip="Apri Studio" Click="OnOpenSettings">
-                            <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons" FontSize="12" />
+                        <Button Style="{StaticResource IconButton}" Width="32" Height="32"
+                                ToolTip="Apri Studio" Click="OnOpenSettings"
+                                AutomationProperties.Name="Apri Studio">
+                            <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons" FontSize="13" />
                         </Button>
                         <views:CaptionButtons ShowMaximize="False" Margin="4,0,0,0" />
                     </StackPanel>
                 </Grid>
 
-                <Border Grid.Row="1" Margin="24,10,18,0" VerticalAlignment="Bottom"
+                <Border Grid.Row="1" Margin="26,10,26,0" VerticalAlignment="Bottom"
                         Background="{DynamicResource S.InnerBg}"
-                        BorderBrush="{DynamicResource C.Stroke}"
-                        BorderThickness="1" CornerRadius="13" Padding="12,0">
+                        BorderBrush="{DynamicResource S.InnerBorder}"
+                        BorderThickness="{DynamicResource S.BorderThickness}"
+                        CornerRadius="14" Padding="14,0">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -122,7 +155,7 @@
                         <Grid Grid.Column="1">
                             <TextBox x:Name="SearchBox" Style="{StaticResource Input}"
                                      Background="Transparent" BorderThickness="0"
-                                     Padding="0,11" FontSize="15"
+                                     Padding="0,12" FontSize="15"
                                      TextChanged="OnSearchChanged"
                                      AutomationProperties.Name="Cerca app, file e impostazioni" />
                             <TextBlock x:Name="SearchPlaceholder"
@@ -133,12 +166,13 @@
                     </Grid>
                 </Border>
 
-                <Grid Grid.Row="2" Margin="24,14,14,0">
+                <Grid Grid.Row="2" Margin="26,18,18,0">
                     <ScrollViewer x:Name="HomeView" VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Disabled">
+                                  HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0">
                         <StackPanel>
-                            <TextBlock Text="FISSATE" Style="{StaticResource T.Section}" Margin="4,0,0,7" />
-                            <ItemsControl x:Name="PinnedItems">
+                            <TextBlock Text="FISSATE" Style="{StaticResource T.Section}" Margin="4,0,0,8" />
+                            <ItemsControl x:Name="PinnedItems"
+                                          ItemTemplate="{StaticResource StartTileTemplate}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <WrapPanel />
@@ -147,8 +181,9 @@
                             </ItemsControl>
 
                             <TextBlock Text="CONSIGLIATI" Style="{StaticResource T.Section}"
-                                       Margin="4,14,0,7" />
-                            <ItemsControl x:Name="RecentItems">
+                                       Margin="4,16,0,8" />
+                            <ItemsControl x:Name="RecentItems"
+                                          ItemTemplate="{StaticResource StartTileTemplate}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <WrapPanel />
@@ -157,15 +192,15 @@
                             </ItemsControl>
 
                             <TextBlock Text="STRUMENTI RAPIDI" Style="{StaticResource T.Section}"
-                                       Margin="4,14,0,7" />
+                                       Margin="4,16,0,8" />
                             <WrapPanel>
-                                <Button Style="{StaticResource GhostButton}" Padding="13,9" Margin="0,0,8,8"
+                                <Button Style="{StaticResource GhostButton}" Padding="13,8" Margin="0,0,8,8"
                                         Content="Tutte le app" Click="OnOpenAllApps" />
-                                <Button Style="{StaticResource GhostButton}" Padding="13,9" Margin="0,0,8,8"
+                                <Button Style="{StaticResource GhostButton}" Padding="13,8" Margin="0,0,8,8"
                                         Content="Pannello widget" Click="OnOpenWidgets" />
-                                <Button Style="{StaticResource GhostButton}" Padding="13,9" Margin="0,0,8,8"
+                                <Button Style="{StaticResource GhostButton}" Padding="13,8" Margin="0,0,8,8"
                                         Content="Controlli rapidi" Click="OnOpenControls" />
-                                <Button Style="{StaticResource GhostButton}" Padding="13,9" Margin="0,0,8,8"
+                                <Button Style="{StaticResource GhostButton}" Padding="13,8" Margin="0,0,8,8"
                                         Content="Raggruppa schede" Click="OnOpenTabs" />
                             </WrapPanel>
                         </StackPanel>
@@ -173,46 +208,13 @@
 
                     <Grid x:Name="ResultsView" Visibility="Collapsed">
                         <ListBox x:Name="ResultList" Background="Transparent" BorderThickness="0"
-                                 MaxHeight="470" Focusable="False"
+                                 MaxHeight="440" Focusable="False"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                                  ItemContainerStyle="{StaticResource ResultItem}"
+                                 ItemTemplate="{StaticResource StartResultTemplate}"
                                  MouseDoubleClick="OnResultDoubleClick"
-                                 MouseRightButtonUp="OnResultRightClick">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <Border Width="32" Height="32" CornerRadius="9"
-                                                Background="{DynamicResource C.Hover}">
-                                            <Grid>
-                                                <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons"
-                                                           FontSize="14" Foreground="{DynamicResource C.TextMuted}"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                <Image Source="{Binding Icon}" Width="22" Height="22"
-                                                       RenderOptions.BitmapScalingMode="HighQuality" />
-                                            </Grid>
-                                        </Border>
-                                        <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}" FontSize="13"
-                                                       Foreground="{DynamicResource C.Text}"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Subtitle}" FontSize="9.5"
-                                                       Foreground="{DynamicResource C.TextFaint}"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       Visibility="{Binding Subtitle, Converter={StaticResource EmptyStringCollapsed}}" />
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="2" Text="Invio" FontSize="9.5"
-                                                   Foreground="{DynamicResource C.TextFaint}"
-                                                   VerticalAlignment="Center" Margin="8,0,4,0" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+                                 MouseRightButtonUp="OnResultRightClick" />
 
                         <TextBlock x:Name="EmptyText" Text="Nessun risultato."
                                    Foreground="{DynamicResource C.TextMuted}" FontSize="12.5"
@@ -221,25 +223,26 @@
                     </Grid>
                 </Grid>
 
-                <Border Grid.Row="3" Margin="24,12,18,18" Padding="12,9"
+                <Border Grid.Row="3" Margin="26,14,26,20" Padding="12,9"
                         Background="{DynamicResource S.InnerBg}"
-                        BorderBrush="{DynamicResource C.StrokeSoft}"
-                        BorderThickness="1" CornerRadius="13">
+                        BorderBrush="{DynamicResource S.InnerBorder}"
+                        BorderThickness="{DynamicResource S.BorderThickness}"
+                        CornerRadius="14">
                     <Grid>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Border Width="30" Height="30" CornerRadius="9"
-                                    Background="{DynamicResource C.AccentSoft}">
+                                    Background="{DynamicResource C.PrimaryContainer}">
                                 <TextBlock Text="&#xE77B;" FontFamily="Segoe Fluent Icons"
-                                           FontSize="13" Foreground="{DynamicResource C.AccentText}"
+                                           FontSize="13" Foreground="{DynamicResource C.OnPrimaryContainer}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <TextBlock x:Name="UserText" FontSize="12" Margin="9,0,0,0"
+                            <TextBlock x:Name="UserText" FontSize="12" Margin="10,0,0,0"
                                        Foreground="{DynamicResource C.Text}" VerticalAlignment="Center" />
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                     VerticalAlignment="Center">
-                            <Button Style="{StaticResource GhostButton}" Padding="12,7"
+                            <Button Style="{StaticResource GhostButton}" Padding="12,6"
                                     Content="Tutte le app" Click="OnOpenAllApps" />
                             <Button Style="{StaticResource IconButton}" Width="32" Height="30"
                                     Margin="8,0,0,0" ToolTip="Blocca il computer"
@@ -263,6 +266,7 @@
                             </Button>
                             <Button Style="{StaticResource IconButton}" Width="34" Height="30"
                                     Margin="4,0,0,0" ToolTip="Altre opzioni di alimentazione, inclusa l'uscita da Nebula"
+                                    AutomationProperties.Name="Altre opzioni di alimentazione"
                                     Click="OnPowerClick">
                                 <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons" FontSize="10" />
                             </Button>

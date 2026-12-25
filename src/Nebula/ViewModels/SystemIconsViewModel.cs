@@ -107,8 +107,8 @@ public sealed class SystemIconsViewModel : ObservableObject
             new("circle", "Cerchio", "Piastra circolare"),
             new("duotone", "Duotono", "Luce accento + ombre"),
             new("mono", "Mono", "Scala di grigi pulita"),
-            new("outline", "Contorno", "Sagoma luminosa"),
-            new("neon", "Neon", "Glow e bordo acceso")
+            new("outline", "Contorno", "Sagoma a filo"),
+            new("neon", "Alone", "Bordo d'accento con alone soffuso")
         };
 
         ShapeOptions = new ObservableCollection<SystemIconShapeOption>

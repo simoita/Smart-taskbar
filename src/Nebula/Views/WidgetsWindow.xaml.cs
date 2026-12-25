@@ -282,10 +282,10 @@ public partial class WidgetsWindow : Window
     private void StyleTab(Button button, bool selected)
     {
         button.Background = selected
-            ? (Brush)FindResource("C.Hover")
+            ? (Brush)FindResource("C.PrimaryContainer")
             : Brushes.Transparent;
         button.Foreground = selected
-            ? (Brush)FindResource("C.Text")
+            ? (Brush)FindResource("C.OnPrimaryContainer")
             : (Brush)FindResource("C.TextMuted");
     }
 
@@ -473,8 +473,9 @@ public partial class WidgetsWindow : Window
                 FontSize = 11.5,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
+                FontWeight = today ? FontWeights.SemiBold : FontWeights.Normal,
                 Foreground = today
-                    ? (Brush)FindResource("C.OnAccent")
+                    ? (Brush)FindResource("C.OnPrimaryContainer")
                     : (Brush)FindResource("C.Text")
             };
 
@@ -483,7 +484,7 @@ public partial class WidgetsWindow : Window
                 Height = 30,
                 Margin = new Thickness(1),
                 CornerRadius = cellRadius,
-                Background = today ? (Brush)FindResource("C.Accent") : Brushes.Transparent,
+                Background = today ? (Brush)FindResource("C.PrimaryContainer") : Brushes.Transparent,
                 Child = label
             };
 
@@ -531,7 +532,7 @@ public partial class WidgetsWindow : Window
                 FontSize = 12,
                 Margin = new Thickness(0, 0, 7, 0)
             };
-            glyph.SetResourceReference(TextBlock.ForegroundProperty, "C.Accent");
+            glyph.SetResourceReference(TextBlock.ForegroundProperty, "C.AccentText");
             header.Children.Add(glyph);
 
             var title = new TextBlock

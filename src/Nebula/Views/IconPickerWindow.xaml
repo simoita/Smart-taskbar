@@ -17,8 +17,8 @@
                             UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
 
-    <Border Background="{DynamicResource C.Bg}" BorderBrush="{DynamicResource C.Stroke}"
-            BorderThickness="1" CornerRadius="20" Margin="18">
+    <Border Background="{DynamicResource C.Bg}" BorderBrush="{DynamicResource C.OutlineVariant}"
+            BorderThickness="1" CornerRadius="24" Margin="18">
         <Grid Margin="24">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -47,7 +47,8 @@
                 <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,16,0">
                     <StackPanel>
                         <TextBlock Text="ANTEPRIMA" Style="{StaticResource T.Section}" />
-                        <Border Height="150" CornerRadius="16" Background="{DynamicResource C.Hover}">
+                        <Border Height="150" CornerRadius="14" Background="{DynamicResource S.InnerBg}"
+                                BorderBrush="{DynamicResource S.InnerBorder}" BorderThickness="1">
                             <Image x:Name="LargePreview" Width="112" Height="112"
                                    RenderOptions.BitmapScalingMode="HighQuality"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -85,19 +86,19 @@
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListBoxItem">
-                                            <Border x:Name="Bg" CornerRadius="11"
-                                                    Background="{DynamicResource C.Card}"
-                                                    BorderBrush="{DynamicResource C.StrokeSoft}"
+                                            <Border x:Name="Bg" CornerRadius="12"
+                                                    Background="{DynamicResource C.SurfaceLow}"
+                                                    BorderBrush="{DynamicResource C.OutlineVariant}"
                                                     BorderThickness="1" Padding="8,7">
                                                 <ContentPresenter />
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Bg" Property="Background" Value="{DynamicResource C.CardHover}" />
+                                                    <Setter TargetName="Bg" Property="Background" Value="{DynamicResource C.SurfaceHigh}" />
                                                 </Trigger>
                                                 <Trigger Property="IsSelected" Value="True">
                                                     <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource C.Accent}" />
-                                                    <Setter TargetName="Bg" Property="Background" Value="{DynamicResource C.AccentFaint}" />
+                                                    <Setter TargetName="Bg" Property="Background" Value="{DynamicResource C.PrimaryContainer}" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -113,7 +114,7 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <Border Width="36" Height="36" CornerRadius="9"
-                                            Background="{DynamicResource C.Hover}">
+                                            Background="{DynamicResource C.SurfaceHigh}">
                                         <Image Source="{Binding Preview}" Width="30" Height="30"
                                                RenderOptions.BitmapScalingMode="HighQuality" />
                                     </Border>
@@ -152,7 +153,7 @@
                     </Grid>
 
                     <Border Style="{StaticResource Card}" Padding="13" Margin="0,14,0,0"
-                            Background="{DynamicResource C.Hover}">
+                            Background="{DynamicResource S.InnerBg}">
                         <TextBlock Text="Le varianti 16–256 px vengono generate su disco. Explorer sceglie la misura giusta senza scalare un'unica immagine."
                                    Style="{StaticResource T.Caption}" />
                     </Border>

@@ -11,8 +11,8 @@
         FontFamily="Segoe UI Variable Text, Segoe UI">
 
     <Border Background="{DynamicResource C.Bg}"
-            BorderBrush="{DynamicResource C.Stroke}"
-            BorderThickness="1" CornerRadius="18" Margin="18">
+            BorderBrush="{DynamicResource C.OutlineVariant}"
+            BorderThickness="1" CornerRadius="22" Margin="18">
         <Grid Margin="24">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -29,7 +29,7 @@
             </StackPanel>
 
             <Border Grid.Row="1" Style="{StaticResource Card}" Padding="14,12" Margin="0,18,0,0"
-                    Background="{DynamicResource C.Hover}">
+                    Background="{DynamicResource S.InnerBg}">
                 <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
                     <TextBlock x:Name="DetailText"

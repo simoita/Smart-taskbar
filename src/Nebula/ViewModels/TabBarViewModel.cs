@@ -66,9 +66,11 @@ public sealed class TabBarViewModel : ObservableObject
     /// <summary>Altezza corrente: quella della fascia della finestra o quella scelta per la barra staccata.</summary>
     public double BarHeight => _barHeight;
 
-    public double ChipHeight => Math.Max(20, _barHeight - 8);
-    public double ChipIconSize => Math.Clamp(_barHeight - 13, 14, 22);
-    public double ChipCloseSize => Math.Clamp(_barHeight - 11, 16, 22);
+    // Scheda: 10 px più bassa della barra (4 px sopra e sotto, 2 di margine),
+    // icona 20 max, chiusura 18 max — allineate al raggio 8 della scheda.
+    public double ChipHeight => Math.Max(20, _barHeight - 10);
+    public double ChipIconSize => Math.Clamp(_barHeight - 18, 14, 20);
+    public double ChipCloseSize => Math.Clamp(_barHeight - 16, 16, 18);
     public double ChipMarkHeight => Math.Clamp(_barHeight - 16, 10, 18);
 
     public void SetBarHeight(double value)

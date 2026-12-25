@@ -228,23 +228,25 @@ public sealed class SettingsViewModel : ObservableObject
     public ObservableCollection<DockButtonOptionViewModel> ActiveDockButtons { get; } = new();
     public ObservableCollection<DockButtonOptionViewModel> AvailableDockButtons { get; } = new();
     public ObservableCollection<ShortcutInfoViewModel> DesktopShortcuts { get; } = new();
+    // Etichette del sistema "Materiale": gli id restano quelli salvati dalle
+    // versioni precedenti (glass, minimal, neon, soft, mono, liquid).
     public IReadOnlyList<TabStyleOptionViewModel> TabStyleOptions { get; } = new List<TabStyleOptionViewModel>
     {
         new("glass", "Vetro"),
         new("minimal", "Minimal"),
-        new("neon", "Neon"),
+        new("neon", "Netto"),
         new("soft", "Soft"),
         new("mono", "Mono"),
-        new("liquid", "Liquid")
+        new("liquid", "Materiale")
     };
     public IReadOnlyList<TabStyleOptionViewModel> SurfaceStyleOptions { get; } = new List<TabStyleOptionViewModel>
     {
         new("glass", "Vetro"),
         new("minimal", "Minimal"),
-        new("neon", "Neon"),
+        new("neon", "Netto"),
         new("soft", "Soft"),
         new("mono", "Mono"),
-        new("liquid", "Liquid")
+        new("liquid", "Materiale")
     };
     public IReadOnlyList<TabPositionOptionViewModel> TabPositionOptions { get; } = new List<TabPositionOptionViewModel>
     {
@@ -261,8 +263,8 @@ public sealed class SettingsViewModel : ObservableObject
     /// <summary>Bar finishes: the Studio surface plus glass and the simple monochrome ones.</summary>
     public IReadOnlyList<TabStyleOptionViewModel> DockFinishOptions { get; } = new List<TabStyleOptionViewModel>
     {
-        new("studio", "Studio (predefinito)"),
-        new("glass", "Vetro (bagliori e riflessi)"),
+        new("studio", "Materiale (predefinito)"),
+        new("glass", "Vetro (trasparente)"),
         new("flat", "Monocolore piatto"),
         new("outline", "Monocolore con bordo")
     };
@@ -316,7 +318,7 @@ public sealed class SettingsViewModel : ObservableObject
         new("tile", "Riquadro"),
         new("circle", "Cerchio"),
         new("mono", "Monocromatico"),
-        new("neon", "Neon")
+        new("neon", "Profilo")
     };
     public IReadOnlyList<TabStyleOptionViewModel> IconShapeOptions { get; } = new List<TabStyleOptionViewModel>
     {
@@ -332,7 +334,7 @@ public sealed class SettingsViewModel : ObservableObject
         new("tile", "Riquadro"),
         new("circle", "Cerchio"),
         new("mono", "Monocromatico"),
-        new("neon", "Neon")
+        new("neon", "Profilo")
     };
 
     public string Version => _updates.CurrentVersion;
@@ -407,7 +409,7 @@ public sealed class SettingsViewModel : ObservableObject
     public string ActiveThemeName => ThemePreset.Find(Settings.ThemeId).Name;
     public string ActiveThemeTagline => ThemePreset.Find(Settings.ThemeId).Tagline;
     public string ActiveSurfaceStyleName =>
-        SurfaceStyleOptions.FirstOrDefault(o => o.Id == Settings.SurfaceStyle)?.Name ?? "Vetro";
+        SurfaceStyleOptions.FirstOrDefault(o => o.Id == Settings.SurfaceStyle)?.Name ?? "Materiale";
     public Visibility PinsVisibility => Pins.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoPinsVisibility => Pins.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public string HotkeyText => "Ctrl + Alt + Spazio";

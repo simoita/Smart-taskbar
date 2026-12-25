@@ -14,25 +14,24 @@
             <TranslateTransform x:Name="IslandSlide" Y="-8" />
         </Grid.RenderTransform>
 
-        <!-- The shadow lives on a caster behind the capsule. An effect on the
-             capsule itself rasterises its text and moves the rendered bounds by
-             the blur radius, which also shifted the selftest screenshot. -->
+        <!-- L'ombra sta su un caster dietro la capsula: un effetto sulla capsula
+             rasterizzerebbe il testo e sposterebbe i limiti misurati. -->
         <Border x:Name="CapsuleShadow"
                 Width="{Binding ActualWidth, ElementName=Capsule}"
                 Height="{Binding ActualHeight, ElementName=Capsule}"
                 CornerRadius="{Binding CornerRadius, ElementName=Capsule}"
                 HorizontalAlignment="Center"
                 VerticalAlignment="{Binding VerticalAlignment, ElementName=Capsule}"
-                Background="#FF06040E" IsHitTestVisible="False" Visibility="Collapsed">
+                Background="#FF08080E" IsHitTestVisible="False" Visibility="Collapsed">
             <Border.Effect>
-                <DropShadowEffect BlurRadius="26" ShadowDepth="5" Direction="270"
-                                  Opacity="0.38" Color="Black" RenderingBias="Performance" />
+                <DropShadowEffect BlurRadius="22" ShadowDepth="5" Direction="270"
+                                  Opacity="0.32" Color="Black" RenderingBias="Performance" />
             </Border.Effect>
         </Border>
 
-        <Border x:Name="Capsule" Width="250" Height="42"
+        <Border x:Name="Capsule" Width="256" Height="44"
                 HorizontalAlignment="Center" VerticalAlignment="Top"
-                CornerRadius="21"
+                CornerRadius="16"
                 Background="{DynamicResource C.DockShell}"
                 BorderBrush="{DynamicResource C.DockStroke}" BorderThickness="1"
                 AllowDrop="True" DragOver="OnIslandDragOver" Drop="OnIslandDrop"
@@ -41,49 +40,36 @@
                 MouseLeftButtonUp="OnCapsuleClick">
 
             <Grid>
-                <!-- Same glass, tint and bevel as the bar: the dockbar is a piece
-                     of the bar, not an opaque tooltip with its own colours. -->
-                <Border x:Name="IslandTint" CornerRadius="21" IsHitTestVisible="False"
-                        Background="{DynamicResource C.DockGlass}" />
+                <!-- Stessa lastra della barra: vetro (solo finitura Vetro), luce
+                     verticale, tinta d'accento tenue, grana e bisello. -->
+                <Border x:Name="IslandTint" CornerRadius="15" IsHitTestVisible="False"
+                        Background="{DynamicResource C.DockGlass}"
+                        Visibility="{Binding TintVisibility}" />
 
-                <Border x:Name="IslandGlow" CornerRadius="21" IsHitTestVisible="False" Opacity="0.34">
-                    <Border.Background>
-                        <RadialGradientBrush Center="0.16,0" GradientOrigin="0.16,0"
-                                             RadiusX="0.55" RadiusY="1.3">
-                            <GradientStop Color="{DynamicResource C.AccentColor}" Offset="0" />
-                            <GradientStop Color="#008B5CF6" Offset="1" />
-                        </RadialGradientBrush>
-                    </Border.Background>
-                </Border>
+                <Border CornerRadius="15" IsHitTestVisible="False"
+                        Background="{DynamicResource C.DockSweep}" />
 
-                <Border x:Name="IslandGlow2" CornerRadius="21" IsHitTestVisible="False" Opacity="0.22">
-                    <Border.Background>
-                        <RadialGradientBrush Center="0.86,0.2" GradientOrigin="0.86,0.2"
-                                             RadiusX="0.5" RadiusY="1.2">
-                            <GradientStop Color="{DynamicResource C.Accent2Color}" Offset="0" />
-                            <GradientStop Color="#0022D3EE" Offset="1" />
-                        </RadialGradientBrush>
-                    </Border.Background>
-                </Border>
+                <Border x:Name="IslandGlow" CornerRadius="15" IsHitTestVisible="False" Opacity="0.10"
+                        Background="{DynamicResource C.DockGlow}" />
 
-                <Border x:Name="IslandGrain" CornerRadius="21" IsHitTestVisible="False" Opacity="0.85"
+                <Border x:Name="IslandGlow2" CornerRadius="15" IsHitTestVisible="False" Opacity="0.05"
+                        Background="{DynamicResource C.DockGlow}" />
+
+                <Border x:Name="IslandGrain" CornerRadius="15" IsHitTestVisible="False" Opacity="0.45"
                         Background="{DynamicResource C.DockGrain}"
                         Visibility="{Binding Settings.ShowGrain, Converter={StaticResource BoolVis}}" />
 
-                <Border CornerRadius="21" IsHitTestVisible="False"
-                        Background="{DynamicResource C.DockSweep}" />
-
-                <Border CornerRadius="20" IsHitTestVisible="False"
+                <Border CornerRadius="14" IsHitTestVisible="False"
                         BorderThickness="0,1,0,0" BorderBrush="{DynamicResource C.DockGlint}" />
 
-                <Border x:Name="IslandHighlight" CornerRadius="20" IsHitTestVisible="False"
+                <Border x:Name="IslandHighlight" CornerRadius="14" IsHitTestVisible="False"
                         BorderThickness="0,1,0,0" BorderBrush="{DynamicResource C.DockHighlight}" />
 
-                <Border x:Name="IslandShade" CornerRadius="20" IsHitTestVisible="False"
+                <Border x:Name="IslandShade" CornerRadius="14" IsHitTestVisible="False"
                         BorderThickness="0,0,0,1" BorderBrush="{DynamicResource C.DockShade}" />
 
-                <Grid Margin="12,0">
-                    <!-- COMPACT -->
+                <Grid Margin="14,0">
+                    <!-- COMPATTA -->
                     <Grid x:Name="CompactView" VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -92,22 +78,22 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <Border Width="8" Height="8" CornerRadius="4"
+                        <Border Width="9" Height="9" CornerRadius="3"
                                 Background="{DynamicResource C.Accent}"
                                 VerticalAlignment="Center" />
 
                         <TextBlock Grid.Column="1" Text="{Binding TimeText}"
-                                   Margin="8,0,0,0" FontSize="14" FontWeight="SemiBold"
+                                   Margin="9,0,0,0" FontSize="14.5" FontWeight="SemiBold"
                                    Foreground="{DynamicResource C.Text}"
                                    VerticalAlignment="Center"
                                    Typography.NumeralAlignment="Tabular" />
 
                         <Border x:Name="CompactActivityBadge" Grid.Column="2" Margin="10,0,0,0"
-                                Padding="7,2" CornerRadius="8" VerticalAlignment="Center"
-                                Background="{DynamicResource C.AccentSoft}" Visibility="Collapsed">
+                                Padding="8,2.5" CornerRadius="8" VerticalAlignment="Center"
+                                Background="{DynamicResource C.SecondaryContainer}" Visibility="Collapsed">
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse x:Name="ActivityPulseDot" Width="5" Height="5"
-                                         Fill="{DynamicResource C.AccentText}"
+                                         Fill="{DynamicResource C.OnSecondaryContainer}"
                                          VerticalAlignment="Center">
                                     <Ellipse.Triggers>
                                         <EventTrigger RoutedEvent="FrameworkElement.Loaded">
@@ -121,41 +107,41 @@
                                         </EventTrigger>
                                     </Ellipse.Triggers>
                                 </Ellipse>
-                                <TextBlock x:Name="CompactActivityText" FontSize="9.5" Margin="5,0,0,0"
-                                           Foreground="{DynamicResource C.Text}"
+                                <TextBlock x:Name="CompactActivityText" FontSize="10" Margin="6,0,0,0"
+                                           Foreground="{DynamicResource C.OnSecondaryContainer}"
                                            VerticalAlignment="Center" MaxWidth="92"
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Border>
 
                         <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Monitor.CpuText}" FontSize="9"
+                            <TextBlock Text="{Binding Monitor.CpuText}" FontSize="9.5"
                                        Foreground="{DynamicResource C.TextMuted}"
                                        VerticalAlignment="Center" />
-                            <Border Width="1" Height="10" Margin="6,0"
+                            <Border Width="1" Height="11" Margin="7,0"
                                     Background="{DynamicResource C.Separator}"
                                     VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding Monitor.BatteryText}" FontSize="9"
+                            <TextBlock Text="{Binding Monitor.BatteryText}" FontSize="9.5"
                                        Foreground="{DynamicResource C.TextMuted}"
                                        VerticalAlignment="Center" />
                         </StackPanel>
                     </Grid>
 
-                    <!-- EXPANDED -->
+                    <!-- ESPANSA -->
                     <Grid x:Name="ExpandedView" Opacity="0" Visibility="Collapsed"
-                          Margin="2,10,2,10">
+                          Margin="0,12,0,12">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <Grid Margin="2,0,2,6">
+                        <Grid Margin="2,0,2,8">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding TimeText}" FontSize="22"
                                            FontWeight="SemiBold"
                                            Foreground="{DynamicResource C.Text}"
                                            Typography.NumeralAlignment="Tabular" />
-                                <TextBlock Text="{Binding DateText}" FontSize="10.5"
+                                <TextBlock Text="{Binding DateText}" FontSize="11"
                                            Margin="10,7,0,0"
                                            Foreground="{DynamicResource C.TextMuted}"
                                            VerticalAlignment="Center" />
@@ -163,18 +149,18 @@
 
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                                         VerticalAlignment="Center">
-                                <Border Background="{DynamicResource C.Hover}" CornerRadius="9"
-                                        Padding="7,4" Margin="0,0,6,0">
+                                <Border Background="{DynamicResource C.SecondaryContainer}" CornerRadius="8"
+                                        Padding="8,4" Margin="0,0,6,0">
                                     <StackPanel Orientation="Horizontal">
                                         <Ellipse Width="5" Height="5" Fill="{DynamicResource C.Success}"
                                                  VerticalAlignment="Center" />
-                                        <TextBlock Text="LIVE" FontSize="8" FontWeight="SemiBold"
+                                        <TextBlock Text="LIVE" FontSize="8.5" FontWeight="SemiBold"
                                                    Margin="5,0,0,0"
-                                                   Foreground="{DynamicResource C.TextMuted}"
+                                                   Foreground="{DynamicResource C.OnSecondaryContainer}"
                                                    VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Border>
-                                <TextBlock x:Name="ActivityCountText" FontSize="9"
+                                <TextBlock x:Name="ActivityCountText" FontSize="9.5"
                                            Foreground="{DynamicResource C.TextFaint}"
                                            VerticalAlignment="Center" />
                             </StackPanel>
@@ -184,45 +170,50 @@
                                       HorizontalScrollBarVisibility="Disabled"
                                       Padding="0,0,4,0">
                             <StackPanel>
-                                <!-- SYSTEM + CONTROLS -->
-                                <Grid Margin="2,4,2,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Margin="0,0,9,0">
-                                        <Grid>
-                                            <TextBlock Text="CPU" FontSize="8.5" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource C.TextMuted}" />
-                                            <TextBlock Text="{Binding Monitor.CpuText}" FontSize="10"
-                                                       HorizontalAlignment="Right"
-                                                       Foreground="{DynamicResource C.Text}" />
-                                        </Grid>
-                                        <ProgressBar Style="{StaticResource MiniBar}" Maximum="100"
-                                                     Value="{Binding Monitor.Cpu, Mode=OneWay}"
-                                                     Margin="0,3,0,0" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="9,0,0,0">
-                                        <Grid>
-                                            <TextBlock Text="RAM" FontSize="8.5" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource C.TextMuted}" />
-                                            <TextBlock Text="{Binding Monitor.RamText}" FontSize="10"
-                                                       HorizontalAlignment="Right"
-                                                       Foreground="{DynamicResource C.Text}" />
-                                        </Grid>
-                                        <ProgressBar Style="{StaticResource MiniBar}" Maximum="100"
-                                                     Value="{Binding Monitor.Ram, Mode=OneWay}"
-                                                     Margin="0,3,0,0" />
-                                    </StackPanel>
-                                </Grid>
+                                <!-- SISTEMA -->
+                                <Border Background="{DynamicResource S.InnerBg}"
+                                        BorderBrush="{DynamicResource S.InnerBorder}"
+                                        BorderThickness="{DynamicResource S.BorderThickness}"
+                                        CornerRadius="{DynamicResource S.InnerRadius}" Padding="12,10" Margin="2,2,2,8">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,10,0">
+                                            <Grid>
+                                                <TextBlock Text="CPU" FontSize="9" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource C.TextMuted}" />
+                                                <TextBlock Text="{Binding Monitor.CpuText}" FontSize="10.5"
+                                                           FontWeight="SemiBold" HorizontalAlignment="Right"
+                                                           Foreground="{DynamicResource C.Text}" />
+                                            </Grid>
+                                            <ProgressBar Style="{StaticResource MiniBar}" Maximum="100"
+                                                         Value="{Binding Monitor.Cpu, Mode=OneWay}"
+                                                         Margin="0,5,0,0" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                            <Grid>
+                                                <TextBlock Text="RAM" FontSize="9" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource C.TextMuted}" />
+                                                <TextBlock Text="{Binding Monitor.RamText}" FontSize="10.5"
+                                                           FontWeight="SemiBold" HorizontalAlignment="Right"
+                                                           Foreground="{DynamicResource C.Text}" />
+                                            </Grid>
+                                            <ProgressBar Style="{StaticResource MiniBar}" Maximum="100"
+                                                         Value="{Binding Monitor.Ram, Mode=OneWay}"
+                                                         Margin="0,5,0,0" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
 
-                                <!-- ACTIVITIES -->
+                                <!-- ATTIVITÀ -->
                                 <StackPanel x:Name="ActivitiesSection">
                                     <Grid Margin="2,6,2,6">
                                         <TextBlock Text="ATTIVITÀ" Style="{StaticResource T.Section}"
                                                    Margin="0" />
                                         <TextBlock Text="Tutto il PC" HorizontalAlignment="Right"
-                                                   FontSize="9" Foreground="{DynamicResource C.TextFaint}" />
+                                                   FontSize="9.5" Foreground="{DynamicResource C.TextFaint}" />
                                     </Grid>
                                     <ItemsControl x:Name="ActivityList" MaxHeight="196">
                                         <ItemsControl.Template>
@@ -237,8 +228,9 @@
                                             <DataTemplate>
                                                 <Border Background="{DynamicResource S.InnerBg}"
                                                         BorderBrush="{DynamicResource S.InnerBorder}"
-                                                        BorderThickness="1" CornerRadius="11"
-                                                        Padding="8,7" Margin="0,0,0,6">
+                                                        BorderThickness="1"
+                                                        CornerRadius="{DynamicResource S.InnerRadius}"
+                                                        Padding="9,8" Margin="0,0,0,6">
                                                     <Border.Style>
                                                         <Style TargetType="Border">
                                                             <Style.Triggers>
@@ -250,58 +242,57 @@
                                                     </Border.Style>
                                                     <Grid>
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="28" />
+                                                            <ColumnDefinition Width="30" />
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
 
-                                                        <Border Width="27" Height="27" CornerRadius="8"
-                                                                Background="{DynamicResource C.AccentSoft}">
+                                                        <Border Width="28" Height="28" CornerRadius="9"
+                                                                Background="{DynamicResource C.PrimaryContainer}">
                                                             <TextBlock Text="{Binding Glyph}"
                                                                        FontFamily="Segoe Fluent Icons"
                                                                        FontSize="12"
-                                                                       Foreground="{DynamicResource C.AccentText}"
+                                                                       Foreground="{DynamicResource C.OnPrimaryContainer}"
                                                                        HorizontalAlignment="Center"
                                                                        VerticalAlignment="Center" />
                                                         </Border>
 
-                                                        <StackPanel Grid.Column="1" Margin="8,0,8,0"
+                                                        <StackPanel Grid.Column="1" Margin="9,0,8,0"
                                                                     VerticalAlignment="Center">
                                                             <Grid>
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="*" />
                                                                     <ColumnDefinition Width="Auto" />
                                                                 </Grid.ColumnDefinitions>
-                                                                <!-- Il titolo va a capo invece di essere tagliato. -->
-                                                                <TextBlock Text="{Binding Title}" FontSize="11"
+                                                                <TextBlock Text="{Binding Title}" FontSize="11.5"
                                                                            FontWeight="SemiBold"
                                                                            Foreground="{DynamicResource C.Text}"
                                                                            TextWrapping="Wrap"
                                                                            Margin="0,0,6,0" />
                                                                 <TextBlock Grid.Column="1" Text="{Binding KindStatusLabel}"
-                                                                           FontSize="8.5" VerticalAlignment="Top"
+                                                                           FontSize="9" VerticalAlignment="Top"
                                                                            Foreground="{DynamicResource C.TextFaint}"
                                                                            MaxWidth="70" TextTrimming="CharacterEllipsis" />
                                                             </Grid>
-                                                            <TextBlock Text="{Binding Detail}" FontSize="9"
+                                                            <TextBlock Text="{Binding Detail}" FontSize="9.5"
                                                                        Margin="0,2,0,0"
                                                                        Foreground="{DynamicResource C.TextMuted}"
                                                                        TextTrimming="CharacterEllipsis" />
                                                             <ProgressBar Style="{StaticResource MiniBar}"
-                                                                         Maximum="100" Height="2.5"
-                                                                         Margin="0,4,0,0"
+                                                                         Maximum="100" Height="3"
+                                                                         Margin="0,5,0,0"
                                                                          Value="{Binding ProgressValue, Mode=OneWay}"
                                                                          IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}" />
                                                         </StackPanel>
 
-                                                        <Button Grid.Column="2" Width="22" Height="22"
+                                                        <Button Grid.Column="2" Width="24" Height="24"
                                                                 Style="{StaticResource IconButton}"
                                                                 ToolTip="Nascondi attività"
                                                                 Tag="{Binding}"
                                                                 Click="OnDismissActivity">
                                                             <TextBlock Text="&#xE711;"
                                                                        FontFamily="Segoe Fluent Icons"
-                                                                       FontSize="8" />
+                                                                       FontSize="8.5" />
                                                         </Button>
                                                     </Grid>
                                                 </Border>
@@ -309,17 +300,17 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                     <TextBlock x:Name="ActivityEmpty" Text="Nessuna attività in corso."
-                                               FontSize="9.5" Foreground="{DynamicResource C.TextFaint}"
+                                               FontSize="10" Foreground="{DynamicResource C.TextFaint}"
                                                Margin="2,0,0,8" Visibility="Collapsed" />
                                 </StackPanel>
 
-                                <!-- FILE SHELF -->
+                                <!-- CASSETTO FILE -->
                                 <StackPanel x:Name="ShelfSection" Margin="0,4,0,0">
                                     <Grid Margin="2,6,2,6">
                                         <TextBlock Text="CASSETTO FILE" Style="{StaticResource T.Section}"
                                                    Margin="0" />
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                            <TextBlock x:Name="ShelfCountText" FontSize="9"
+                                            <TextBlock x:Name="ShelfCountText" FontSize="9.5"
                                                        Foreground="{DynamicResource C.TextFaint}" />
                                         </StackPanel>
                                     </Grid>
@@ -329,11 +320,11 @@
                                             Drop="OnShelfDrop"
                                             Background="{DynamicResource S.InnerBg}"
                                             BorderBrush="{DynamicResource S.InnerBorder}"
-                                            BorderThickness="1" CornerRadius="12" Padding="8">
+                                            BorderThickness="1" CornerRadius="{DynamicResource S.InnerRadius}" Padding="9">
                                         <StackPanel>
                                             <TextBlock x:Name="ShelfDropHint"
                                                        Text="Trascina qui file o cartelle per conservarli temporaneamente."
-                                                       FontSize="8.8"
+                                                       FontSize="9.2"
                                                        Foreground="{DynamicResource C.TextFaint}"
                                                        TextWrapping="Wrap" Margin="1,0,1,6" />
                                             <ItemsControl x:Name="ShelfList">
@@ -345,10 +336,10 @@
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
                                                         <Border x:Name="ShelfChip"
-                                                                Background="{DynamicResource C.Card}"
-                                                                BorderBrush="{DynamicResource C.StrokeSoft}"
-                                                                BorderThickness="1" CornerRadius="9"
-                                                                Padding="6,5" Margin="0,0,6,6"
+                                                                Background="{DynamicResource C.SurfaceHigh}"
+                                                                BorderBrush="{DynamicResource C.OutlineVariant}"
+                                                                BorderThickness="1" CornerRadius="10"
+                                                                Padding="7,6" Margin="0,0,6,6"
                                                                 Tag="{Binding}" Cursor="Hand"
                                                                 ToolTip="{Binding OriginalPath}"
                                                                 MouseLeftButtonDown="OnShelfItemMouseDown"
@@ -359,8 +350,8 @@
                                                                     <ColumnDefinition Width="*" />
                                                                     <ColumnDefinition Width="Auto" />
                                                                 </Grid.ColumnDefinitions>
-                                                                <Border Width="22" Height="22" CornerRadius="6"
-                                                                        Background="{DynamicResource C.Hover}">
+                                                                <Border Width="24" Height="24" CornerRadius="7"
+                                                                        Background="{DynamicResource C.SurfaceLow}">
                                                                     <Grid>
                                                                         <TextBlock Text="{Binding Glyph}"
                                                                                    FontFamily="Segoe Fluent Icons"
@@ -373,34 +364,34 @@
                                                                                RenderOptions.BitmapScalingMode="HighQuality" />
                                                                     </Grid>
                                                                 </Border>
-                                                                <StackPanel Grid.Column="1" Margin="6,0,4,0"
+                                                                <StackPanel Grid.Column="1" Margin="7,0,4,0"
                                                                             VerticalAlignment="Center"
                                                                             MaxWidth="160">
-                                                                    <TextBlock Text="{Binding Name}" FontSize="9.5"
+                                                                    <TextBlock Text="{Binding Name}" FontSize="10"
                                                                                Foreground="{DynamicResource C.Text}"
                                                                                TextTrimming="CharacterEllipsis" />
-                                                                    <TextBlock Text="{Binding SizeText}" FontSize="8"
+                                                                    <TextBlock Text="{Binding SizeText}" FontSize="8.5"
                                                                                Foreground="{DynamicResource C.TextFaint}" />
                                                                 </StackPanel>
                                                                 <StackPanel Grid.Column="2" Orientation="Horizontal"
                                                                             VerticalAlignment="Center">
                                                                     <Button Style="{StaticResource IconButton}"
-                                                                            Width="20" Height="20"
+                                                                            Width="22" Height="22"
                                                                             ToolTip="Sposta in un'altra cartella"
                                                                             Tag="{Binding}"
                                                                             Click="OnShelfMove">
                                                                         <TextBlock Text="&#xE8DE;"
                                                                                    FontFamily="Segoe Fluent Icons"
-                                                                                   FontSize="8" />
+                                                                                   FontSize="8.5" />
                                                                     </Button>
                                                                     <Button Style="{StaticResource IconButton}"
-                                                                            Width="20" Height="20"
+                                                                            Width="22" Height="22"
                                                                             ToolTip="Rimuovi dal cassetto"
                                                                             Tag="{Binding}"
                                                                             Click="OnShelfRemove">
                                                                         <TextBlock Text="&#xE711;"
                                                                                    FontFamily="Segoe Fluent Icons"
-                                                                                   FontSize="7" />
+                                                                                   FontSize="7.5" />
                                                                     </Button>
                                                                 </StackPanel>
                                                             </Grid>
@@ -409,7 +400,7 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                             <TextBlock x:Name="ShelfEmptyText" Text="Il cassetto è vuoto."
-                                                       FontSize="8.8"
+                                                       FontSize="9.2"
                                                        Foreground="{DynamicResource C.TextFaint}"
                                                        Margin="1,0,0,0" Visibility="Collapsed" />
                                         </StackPanel>
@@ -417,86 +408,90 @@
                                 </StackPanel>
 
                                 <!-- MEDIA + VOLUME -->
-                                <Grid Margin="2,10,2,2"
-                                      Visibility="{Binding Settings.IslandShowControls, Converter={StaticResource BoolVis}}">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Style="{StaticResource IconButton}" Width="26" Height="26"
-                                                ToolTip="Precedente" AutomationProperties.Name="Media precedente"
-                                                Click="OnPreviousMedia">
-                                            <TextBlock Text="&#xE892;" FontFamily="Segoe Fluent Icons" FontSize="10" />
-                                        </Button>
-                                        <Button Style="{StaticResource IconButton}" Width="26" Height="26"
-                                                Margin="2,0" ToolTip="Play / Pausa"
-                                                AutomationProperties.Name="Media play pausa"
-                                                Click="OnPlayPauseMedia">
-                                            <TextBlock Text="&#xE768;" FontFamily="Segoe Fluent Icons" FontSize="11" />
-                                        </Button>
-                                        <Button Style="{StaticResource IconButton}" Width="26" Height="26"
-                                                ToolTip="Successiva" AutomationProperties.Name="Media successiva"
-                                                Click="OnNextMedia">
-                                            <TextBlock Text="&#xE893;" FontFamily="Segoe Fluent Icons" FontSize="10" />
-                                        </Button>
-                                        <TextBlock Text="Media" FontSize="9" Margin="6,0,0,0"
-                                                   Foreground="{DynamicResource C.TextFaint}"
-                                                   VerticalAlignment="Center" />
-                                    </StackPanel>
+                                <Border Margin="2,10,2,2" Padding="10,8"
+                                        Background="{DynamicResource S.InnerBg}"
+                                        BorderBrush="{DynamicResource S.InnerBorder}"
+                                        BorderThickness="1" CornerRadius="{DynamicResource S.InnerRadius}"
+                                        Visibility="{Binding Settings.IslandShowControls, Converter={StaticResource BoolVis}}">
+                                    <Grid>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Style="{StaticResource IconButton}" Width="28" Height="28"
+                                                    ToolTip="Precedente" AutomationProperties.Name="Media precedente"
+                                                    Click="OnPreviousMedia">
+                                                <TextBlock Text="&#xE892;" FontFamily="Segoe Fluent Icons" FontSize="10.5" />
+                                            </Button>
+                                            <Button Style="{StaticResource IconButton}" Width="30" Height="28"
+                                                    Margin="2,0" ToolTip="Play / Pausa"
+                                                    Background="{DynamicResource C.PrimaryContainer}"
+                                                    Foreground="{DynamicResource C.OnPrimaryContainer}"
+                                                    AutomationProperties.Name="Media play pausa"
+                                                    Click="OnPlayPauseMedia">
+                                                <TextBlock Text="&#xE768;" FontFamily="Segoe Fluent Icons" FontSize="11.5" />
+                                            </Button>
+                                            <Button Style="{StaticResource IconButton}" Width="28" Height="28"
+                                                    ToolTip="Successiva" AutomationProperties.Name="Media successiva"
+                                                    Click="OnNextMedia">
+                                                <TextBlock Text="&#xE893;" FontFamily="Segoe Fluent Icons" FontSize="10.5" />
+                                            </Button>
+                                        </StackPanel>
 
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
-                                                VerticalAlignment="Center">
-                                        <Button Style="{StaticResource IconButton}" Width="26" Height="26"
-                                                ToolTip="Muto" AutomationProperties.Name="Muto"
-                                                Click="OnMuteClick">
-                                            <TextBlock Text="&#xE74F;" FontFamily="Segoe Fluent Icons" FontSize="10" />
-                                        </Button>
-                                        <Button Style="{StaticResource IconButton}" Width="24" Height="26"
-                                                ToolTip="Volume giù" AutomationProperties.Name="Volume giù"
-                                                Click="OnVolumeDown">
-                                            <TextBlock Text="&#xE738;" FontFamily="Segoe Fluent Icons" FontSize="8" />
-                                        </Button>
-                                        <TextBlock x:Name="VolumeText" Text="—" FontSize="10"
-                                                   MinWidth="32" TextAlignment="Center"
-                                                   Foreground="{DynamicResource C.Text}"
-                                                   VerticalAlignment="Center"
-                                                   Typography.NumeralAlignment="Tabular" />
-                                        <Button Style="{StaticResource IconButton}" Width="24" Height="26"
-                                                ToolTip="Volume su" AutomationProperties.Name="Volume su"
-                                                Click="OnVolumeUp">
-                                            <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons" FontSize="8" />
-                                        </Button>
-                                    </StackPanel>
-                                </Grid>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                                    VerticalAlignment="Center">
+                                            <Button Style="{StaticResource IconButton}" Width="28" Height="28"
+                                                    ToolTip="Muto" AutomationProperties.Name="Muto"
+                                                    Click="OnMuteClick">
+                                                <TextBlock Text="&#xE74F;" FontFamily="Segoe Fluent Icons" FontSize="10.5" />
+                                            </Button>
+                                            <Button Style="{StaticResource IconButton}" Width="24" Height="28"
+                                                    ToolTip="Volume giù" AutomationProperties.Name="Volume giù"
+                                                    Click="OnVolumeDown">
+                                                <TextBlock Text="&#xE738;" FontFamily="Segoe Fluent Icons" FontSize="8.5" />
+                                            </Button>
+                                            <TextBlock x:Name="VolumeText" Text="—" FontSize="10.5"
+                                                       FontWeight="SemiBold" MinWidth="34" TextAlignment="Center"
+                                                       Foreground="{DynamicResource C.Text}"
+                                                       VerticalAlignment="Center"
+                                                       Typography.NumeralAlignment="Tabular" />
+                                            <Button Style="{StaticResource IconButton}" Width="24" Height="28"
+                                                    ToolTip="Volume su" AutomationProperties.Name="Volume su"
+                                                    Click="OnVolumeUp">
+                                                <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons" FontSize="8.5" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
 
-                                <Grid Margin="2,8,2,0">
+                                <Grid Margin="2,10,2,0">
                                     <StackPanel Orientation="Horizontal">
-                                        <Button Style="{StaticResource IconButton}" Width="27" Height="27"
+                                        <Button Style="{StaticResource IconButton}" Width="30" Height="30"
                                                 ToolTip="Cerca app, file e impostazioni"
                                                 Click="OnOpenSearch">
-                                            <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons" FontSize="10" />
+                                            <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons" FontSize="10.5" />
                                         </Button>
-                                        <Button Style="{StaticResource IconButton}" Width="27" Height="27"
+                                        <Button Style="{StaticResource IconButton}" Width="30" Height="30"
                                                 Margin="2,0" ToolTip="Pannello widget" Click="OnOpenWidgets">
-                                            <TextBlock Text="&#xE71D;" FontFamily="Segoe Fluent Icons" FontSize="10" />
+                                            <TextBlock Text="&#xE71D;" FontFamily="Segoe Fluent Icons" FontSize="10.5" />
                                         </Button>
-                                        <Button Style="{StaticResource IconButton}" Width="27" Height="27"
+                                        <Button Style="{StaticResource IconButton}" Width="30" Height="30"
                                                 ToolTip="Controlli rapidi" Click="OnOpenControls">
-                                            <TextBlock Text="&#xE9E9;" FontFamily="Segoe Fluent Icons" FontSize="10" />
+                                            <TextBlock Text="&#xE9E9;" FontFamily="Segoe Fluent Icons" FontSize="10.5" />
                                         </Button>
-                                        <Button Style="{StaticResource IconButton}" Width="27" Height="27"
+                                        <Button Style="{StaticResource IconButton}" Width="30" Height="30"
                                                 Margin="2,0" ToolTip="Nebula Studio" Click="OnOpenSettings">
-                                            <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons" FontSize="10" />
+                                            <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons" FontSize="10.5" />
                                         </Button>
-                                        <Button Style="{StaticResource IconButton}" Width="27" Height="27"
+                                        <Button Style="{StaticResource IconButton}" Width="30" Height="30"
                                                 ToolTip="Spegni, riavvia o blocca il PC"
                                                 AutomationProperties.Name="Alimentazione"
                                                 Click="OnPowerMenuClick">
-                                            <TextBlock Text="&#xE7E8;" FontFamily="Segoe Fluent Icons" FontSize="10" />
+                                            <TextBlock Text="&#xE7E8;" FontFamily="Segoe Fluent Icons" FontSize="10.5" />
                                         </Button>
                                     </StackPanel>
 
                                     <TextBlock x:Name="IslandStatus" HorizontalAlignment="Right"
-                                               VerticalAlignment="Center" FontSize="8.5"
+                                               VerticalAlignment="Center" FontSize="9"
                                                Foreground="{DynamicResource C.TextFaint}"
-                                               TextTrimming="CharacterEllipsis" MaxWidth="190" />
+                                               TextTrimming="CharacterEllipsis" MaxWidth="196" />
                                 </Grid>
                             </StackPanel>
                         </ScrollViewer>

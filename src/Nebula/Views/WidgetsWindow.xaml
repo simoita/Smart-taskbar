@@ -17,6 +17,8 @@
                             UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
 
+    <!-- Pannello Widget (440 DIP): scheda con raggio 20–24 secondo lo stile,
+         tre schede in alto, sezioni come superfici tonali con bordo a filo. -->
     <Border x:Name="Card" Margin="10"
             CornerRadius="{DynamicResource S.CardRadius}"
             Padding="{DynamicResource S.CardPadding}"
@@ -24,47 +26,46 @@
             BorderThickness="{DynamicResource S.BorderThickness}"
             Opacity="0" RenderTransformOrigin="0.5,1">
         <Border.RenderTransform>
-            <TranslateTransform x:Name="PanelShift" Y="18" />
+            <TranslateTransform x:Name="PanelShift" Y="16" />
         </Border.RenderTransform>
 
         <ScrollViewer VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
-                <Grid Margin="2,0,2,10" Background="Transparent"
+                <Grid Margin="2,0,2,12" Background="Transparent"
                       MouseLeftButtonDown="OnPanelHeaderDrag" Cursor="SizeAll"
                       ToolTip="Trascina per spostare il pannello">
                     <StackPanel Orientation="Horizontal">
-                        <Border Width="28" Height="28" CornerRadius="9"
-                                Background="{DynamicResource C.AccentSoft}">
+                        <Border Width="30" Height="30" CornerRadius="9"
+                                Background="{DynamicResource C.PrimaryContainer}">
                             <TextBlock Text="&#xE71D;" FontFamily="Segoe Fluent Icons" FontSize="13"
-                                       Foreground="{DynamicResource C.AccentText}"
+                                       Foreground="{DynamicResource C.OnPrimaryContainer}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
-                        <StackPanel Margin="9,0,0,0" VerticalAlignment="Center">
+                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                             <TextBlock x:Name="PanelTitle" Text="Widget" FontSize="14"
                                        FontWeight="{DynamicResource S.TitleWeight}"
                                        Foreground="{DynamicResource C.Text}" />
                             <TextBlock x:Name="PanelSubtitle" Text="Calendario, sistema e widget"
-                                       FontSize="9.5" Foreground="{DynamicResource C.TextMuted}" />
+                                       FontSize="10" Foreground="{DynamicResource C.TextMuted}" />
                         </StackPanel>
                     </StackPanel>
                     <views:CaptionButtons ShowMaximize="False"
                                           HorizontalAlignment="Right" VerticalAlignment="Center" />
                 </Grid>
 
-                <Border Background="{DynamicResource S.InnerBg}"
-                        BorderBrush="{DynamicResource S.InnerBorder}"
-                        BorderThickness="{DynamicResource S.BorderThickness}"
-                        CornerRadius="11" Padding="4" Margin="0,0,0,12">
+                <Border Background="{DynamicResource C.SurfaceLow}"
+                        BorderBrush="{DynamicResource C.OutlineVariant}"
+                        BorderThickness="1" CornerRadius="11" Padding="3" Margin="0,0,0,14">
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="WidgetTab" Content="Widget" Style="{StaticResource GhostButton}"
-                                Padding="14,6" FontSize="11" BorderThickness="0"
+                                Padding="15,6" FontSize="11.5" BorderThickness="0"
                                 Click="OnWidgetTab" AutomationProperties.Name="Scheda Widget" />
                         <Button x:Name="ControlsTab" Content="Controlli" Style="{StaticResource GhostButton}"
-                                Padding="14,6" FontSize="11" BorderThickness="0" Margin="3,0,0,0"
+                                Padding="15,6" FontSize="11.5" BorderThickness="0" Margin="2,0,0,0"
                                 Click="OnControlsTab" AutomationProperties.Name="Scheda controlli rapidi" />
                         <Button x:Name="NetworkTab" Content="Rete" Style="{StaticResource GhostButton}"
-                                Padding="14,6" FontSize="11" BorderThickness="0" Margin="3,0,0,0"
+                                Padding="15,6" FontSize="11.5" BorderThickness="0" Margin="2,0,0,0"
                                 Click="OnNetworkTab" AutomationProperties.Name="Scheda Wi-Fi e Bluetooth" />
                     </StackPanel>
                 </Border>
@@ -74,22 +75,23 @@
                     <StackPanel>
                         <WrapPanel x:Name="WidgetStrip" Margin="0,0,0,10" Visibility="Collapsed" />
 
+                        <!-- Orologio + CPU -->
                         <Border Background="{DynamicResource S.InnerBg}"
                                 BorderBrush="{DynamicResource S.InnerBorder}"
                                 BorderThickness="{DynamicResource S.BorderThickness}"
                                 CornerRadius="{DynamicResource S.InnerRadius}"
-                                Padding="16,13" Margin="0,0,0,12">
+                                Padding="16,14" Margin="0,0,0,12">
                             <Grid>
                                 <StackPanel>
                                     <TextBlock Text="&#xE823;  OGGI" FontFamily="Segoe Fluent Icons"
-                                               FontSize="9" Foreground="{DynamicResource C.TextFaint}" />
+                                               FontSize="9" Foreground="{DynamicResource C.TextMuted}" />
                                     <TextBlock x:Name="TimeTextBlock" Text="{Binding TimeText}"
                                                FontSize="42" FontWeight="SemiBold"
                                                Foreground="{DynamicResource C.Text}"
                                                Typography.NumeralAlignment="Tabular"
-                                               Margin="0,3,0,0"
+                                               Margin="0,4,0,0"
                                                Visibility="{Binding Settings.ShowClock, Converter={StaticResource BoolVis}}" />
-                                    <TextBlock x:Name="DateTextBlock" Text="{Binding DateText}" FontSize="11.5"
+                                    <TextBlock x:Name="DateTextBlock" Text="{Binding DateText}" FontSize="12"
                                                Foreground="{DynamicResource C.TextMuted}"
                                                Visibility="{Binding Settings.ShowClock, Converter={StaticResource BoolVis}}" />
                                 </StackPanel>
@@ -98,31 +100,35 @@
                                     <TextBlock Text="{Binding Monitor.CpuText}" FontSize="20"
                                                FontWeight="SemiBold" HorizontalAlignment="Right"
                                                Foreground="{DynamicResource C.Text}" />
-                                    <TextBlock Text="CPU" FontSize="8.5" HorizontalAlignment="Right"
-                                               Foreground="{DynamicResource C.TextFaint}" />
-                                    <ProgressBar Style="{StaticResource MiniBar}" Width="92" Maximum="100"
+                                    <TextBlock Text="CPU" FontSize="8.5" FontWeight="SemiBold"
+                                               HorizontalAlignment="Right"
+                                               Foreground="{DynamicResource C.TextMuted}" />
+                                    <ProgressBar Style="{StaticResource MiniBar}" Width="96" Maximum="100"
                                                  Value="{Binding Monitor.Cpu, Mode=OneWay}"
-                                                 Margin="0,6,0,0" />
+                                                 Margin="0,7,0,0" />
                                 </StackPanel>
                             </Grid>
                         </Border>
 
+                        <!-- Calendario -->
                         <Border Background="{DynamicResource S.InnerBg}"
                                 BorderBrush="{DynamicResource S.InnerBorder}"
                                 BorderThickness="{DynamicResource S.BorderThickness}"
                                 CornerRadius="{DynamicResource S.InnerRadius}"
-                                Padding="13,11" Margin="0,0,0,12">
+                                Padding="14,12" Margin="0,0,0,12">
                             <StackPanel>
-                                <Grid Margin="1,0,1,7">
-                                    <TextBlock x:Name="MonthLabel" FontSize="12" FontWeight="SemiBold"
+                                <Grid Margin="1,0,1,8">
+                                    <TextBlock x:Name="MonthLabel" FontSize="12.5" FontWeight="SemiBold"
                                                Foreground="{DynamicResource C.Text}" VerticalAlignment="Center" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Button Style="{StaticResource IconButton}" Width="24" Height="24"
-                                                Click="OnPreviousMonth" ToolTip="Mese precedente">
+                                        <Button Style="{StaticResource IconButton}" Width="26" Height="26"
+                                                Click="OnPreviousMonth" ToolTip="Mese precedente"
+                                                AutomationProperties.Name="Mese precedente">
                                             <TextBlock Text="&#xE76B;" FontFamily="Segoe Fluent Icons" FontSize="10" />
                                         </Button>
-                                        <Button Style="{StaticResource IconButton}" Width="24" Height="24"
-                                                Click="OnNextMonth" ToolTip="Mese successivo">
+                                        <Button Style="{StaticResource IconButton}" Width="26" Height="26"
+                                                Margin="2,0,0,0" Click="OnNextMonth" ToolTip="Mese successivo"
+                                                AutomationProperties.Name="Mese successivo">
                                             <TextBlock Text="&#xE76C;" FontFamily="Segoe Fluent Icons" FontSize="10" />
                                         </Button>
                                     </StackPanel>
@@ -131,11 +137,12 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Sistema -->
                         <Border Background="{DynamicResource S.InnerBg}"
                                 BorderBrush="{DynamicResource S.InnerBorder}"
                                 BorderThickness="{DynamicResource S.BorderThickness}"
                                 CornerRadius="{DynamicResource S.InnerRadius}"
-                                Padding="13,11" Margin="0,0,0,12">
+                                Padding="14,12" Margin="0,0,0,12">
                             <StackPanel>
                                 <Grid x:Name="SystemStats"
                                       Visibility="{Binding Settings.ShowStats, Converter={StaticResource BoolVis}}">
@@ -146,10 +153,10 @@
                                     </Grid.ColumnDefinitions>
 
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Sistema" FontSize="9" FontWeight="SemiBold"
+                                        <TextBlock Text="SISTEMA" FontSize="9" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource C.TextMuted}" />
                                         <TextBlock Text="{Binding Monitor.RamDetail}" FontSize="11.5"
-                                                   Foreground="{DynamicResource C.Text}" Margin="0,5,0,2" />
+                                                   Foreground="{DynamicResource C.Text}" Margin="0,5,0,3" />
                                         <TextBlock Text="{Binding Monitor.DiskText}" FontSize="10"
                                                    Foreground="{DynamicResource C.TextMuted}" TextWrapping="Wrap" />
                                         <TextBlock Text="{Binding Monitor.Uptime, StringFormat='Attivo da {0}'}"
@@ -157,14 +164,15 @@
                                                    Margin="0,2,0,0" />
                                     </StackPanel>
 
-                                    <controls:RingGauge Grid.Column="1" Width="72" Height="72" Margin="8,0,0,0"
+                                    <controls:RingGauge Grid.Column="1" Width="74" Height="74" Margin="8,0,0,0"
                                                         Value="{Binding Monitor.Cpu, Mode=OneWay}"
                                                         Caption="CPU" ValueText="{Binding Monitor.CpuText}"
-                                                        Fill="{DynamicResource C.Accent}" Track="{DynamicResource C.Track}"
+                                                        Fill="{DynamicResource C.Accent}"
+                                                        Track="{DynamicResource C.Track}"
                                                         TextBrush="{DynamicResource C.Text}"
                                                         MutedBrush="{DynamicResource C.TextMuted}" Thickness="4.5" />
 
-                                    <controls:RingGauge Grid.Column="2" Width="72" Height="72" Margin="4,0,0,0"
+                                    <controls:RingGauge Grid.Column="2" Width="74" Height="74" Margin="4,0,0,0"
                                                         Value="{Binding Monitor.Ram, Mode=OneWay}"
                                                         Caption="RAM" ValueText="{Binding Monitor.RamText}"
                                                         Fill="{DynamicResource C.Accent2}" Track="{DynamicResource C.Track}"
@@ -172,7 +180,7 @@
                                                         MutedBrush="{DynamicResource C.TextMuted}" Thickness="4.5" />
                                 </Grid>
 
-                                <controls:Sparkline x:Name="CpuSpark" Height="38" Margin="0,10,0,0"
+                                <controls:Sparkline x:Name="CpuSpark" Height="40" Margin="0,10,0,0"
                                                     Visibility="{Binding Settings.ShowStats, Converter={StaticResource BoolVis}}" />
 
                                 <Grid x:Name="BatteryRow" Margin="0,10,0,0"
@@ -184,7 +192,7 @@
                                                    Margin="6,0,0,0" Foreground="{DynamicResource C.Text}"
                                                    VerticalAlignment="Center" />
                                         <TextBlock Text="batteria" FontSize="9.5" Margin="5,0,0,0"
-                                                   Foreground="{DynamicResource C.TextFaint}"
+                                                   Foreground="{DynamicResource C.TextMuted}"
                                                    VerticalAlignment="Center" />
                                     </StackPanel>
                                     <TextBlock Text="Aggiornato in tempo reale" HorizontalAlignment="Right"
@@ -194,27 +202,27 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Background="{DynamicResource C.AccentFaint}"
-                                BorderBrush="{DynamicResource C.AccentSoft}"
-                                BorderThickness="1" CornerRadius="11" Padding="12,9">
+                        <Border Background="{DynamicResource C.SurfaceLow}"
+                                BorderBrush="{DynamicResource C.OutlineVariant}"
+                                BorderThickness="1" CornerRadius="{DynamicResource S.ControlRadius}" Padding="13,10">
                             <TextBlock Text="Ctrl+Alt+Spazio apre la ricerca globale. I controlli rapidi sono nella scheda accanto."
-                                       FontSize="9.5" TextWrapping="Wrap"
+                                       FontSize="10" TextWrapping="Wrap"
                                        Foreground="{DynamicResource C.TextMuted}" />
                         </Border>
                     </StackPanel>
                 </Grid>
 
-                <!-- QUICK CONTROLS -->
+                <!-- CONTROLLI RAPIDI -->
                 <Grid x:Name="ControlsPage" Visibility="Collapsed">
                     <StackPanel>
-                        <TextBlock Text="Tutto a portata di mano" Style="{StaticResource T.H2}" FontSize="18" />
+                        <TextBlock Text="Tutto a portata di mano" Style="{StaticResource T.H2}" FontSize="19" />
                         <TextBlock Text="Comandi di sistema senza aprire altre app."
-                                   Style="{StaticResource T.Caption}" Margin="0,3,0,12" />
+                                   Style="{StaticResource T.Caption}" Margin="0,4,0,14" />
 
                         <Border Background="{DynamicResource S.InnerBg}"
                                 BorderBrush="{DynamicResource S.InnerBorder}"
                                 BorderThickness="{DynamicResource S.BorderThickness}"
-                                CornerRadius="13" Padding="13,11" Margin="0,0,0,9">
+                                CornerRadius="{DynamicResource S.InnerRadius}" Padding="14,12" Margin="0,0,0,10">
                             <StackPanel>
                                 <Grid>
                                     <StackPanel Orientation="Horizontal">
@@ -229,15 +237,15 @@
                                                Foreground="{DynamicResource C.Text}" />
                                 </Grid>
                                 <Slider x:Name="VolumeSlider" Style="{StaticResource SlimSlider}"
-                                        Minimum="0" Maximum="100" Margin="0,8,0,0"
+                                        Minimum="0" Maximum="100" Margin="0,10,0,0"
                                         ValueChanged="OnVolumeChanged" AutomationProperties.Name="Volume" />
-                                <Grid Margin="0,6,0,0">
+                                <Grid Margin="0,8,0,0">
                                     <Button x:Name="MuteButton" Content="Muto" Style="{StaticResource GhostButton}"
-                                            Padding="10,5" HorizontalAlignment="Left" Click="OnMuteClick"
+                                            Padding="11,5" HorizontalAlignment="Left" Click="OnMuteClick"
                                             AutomationProperties.Name="Muto audio" />
                                     <TextBlock x:Name="VolumeHint" HorizontalAlignment="Right"
-                                               VerticalAlignment="Center" FontSize="9.5"
-                                               Foreground="{DynamicResource C.TextFaint}" />
+                                               VerticalAlignment="Center" FontSize="10"
+                                               Foreground="{DynamicResource C.TextMuted}" />
                                 </Grid>
                             </StackPanel>
                         </Border>
@@ -245,7 +253,7 @@
                         <Border Background="{DynamicResource S.InnerBg}"
                                 BorderBrush="{DynamicResource S.InnerBorder}"
                                 BorderThickness="{DynamicResource S.BorderThickness}"
-                                CornerRadius="13" Padding="13,11" Margin="0,0,0,9">
+                                CornerRadius="{DynamicResource S.InnerRadius}" Padding="14,12" Margin="0,0,0,10">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE768;" FontFamily="Segoe Fluent Icons" FontSize="11"
@@ -254,24 +262,26 @@
                                     <TextBlock Text="MEDIA" Style="{StaticResource T.Section}"
                                                Margin="7,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
                                     <Button Style="{StaticResource IconButton}" Width="42" Height="36"
                                             ToolTip="Precedente" Click="OnPreviousMedia"
                                             AutomationProperties.Name="Media precedente">
-                                        <TextBlock Text="&#xE892;" FontFamily="Segoe Fluent Icons" FontSize="14" />
+                                        <TextBlock Text="&#xE892;" FontFamily="Segoe Fluent Icons" FontSize="13.5" />
                                     </Button>
                                     <Button Style="{StaticResource IconButton}" Width="54" Height="36" Margin="4,0"
+                                            Background="{DynamicResource C.PrimaryContainer}"
+                                            Foreground="{DynamicResource C.OnPrimaryContainer}"
                                             ToolTip="Play / Pausa" Click="OnPlayPauseMedia"
                                             AutomationProperties.Name="Media play pausa">
-                                        <TextBlock Text="&#xE768;" FontFamily="Segoe Fluent Icons" FontSize="17" />
+                                        <TextBlock Text="&#xE768;" FontFamily="Segoe Fluent Icons" FontSize="16" />
                                     </Button>
                                     <Button Style="{StaticResource IconButton}" Width="42" Height="36"
                                             ToolTip="Successiva" Click="OnNextMedia"
                                             AutomationProperties.Name="Media successiva">
-                                        <TextBlock Text="&#xE893;" FontFamily="Segoe Fluent Icons" FontSize="14" />
+                                        <TextBlock Text="&#xE893;" FontFamily="Segoe Fluent Icons" FontSize="13.5" />
                                     </Button>
                                     <TextBlock x:Name="MediaHint" VerticalAlignment="Center" Margin="10,0,0,0"
-                                               FontSize="9.5" TextWrapping="Wrap" MaxWidth="210"
+                                               FontSize="10" TextWrapping="Wrap" MaxWidth="200"
                                                Foreground="{DynamicResource C.TextMuted}" />
                                 </StackPanel>
                             </StackPanel>
@@ -280,7 +290,7 @@
                         <Border Background="{DynamicResource S.InnerBg}"
                                 BorderBrush="{DynamicResource S.InnerBorder}"
                                 BorderThickness="{DynamicResource S.BorderThickness}"
-                                CornerRadius="13" Padding="13,11" Margin="0,0,0,9">
+                                CornerRadius="{DynamicResource S.InnerRadius}" Padding="14,12" Margin="0,0,0,10">
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE774;" FontFamily="Segoe Fluent Icons" FontSize="11"
@@ -289,19 +299,19 @@
                                     <TextBlock Text="RETE" Style="{StaticResource T.Section}"
                                                Margin="7,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
-                                <Grid Margin="0,7,0,0">
+                                <Grid Margin="0,8,0,0">
                                     <Ellipse x:Name="NetworkDot" Width="7" Height="7"
                                              Fill="{DynamicResource C.Success}"
                                              VerticalAlignment="Center" HorizontalAlignment="Left" />
-                                    <TextBlock x:Name="NetworkText" Text="Rilevatore rete…" Margin="14,0,0,0"
+                                    <TextBlock x:Name="NetworkText" Text="Rilevatore rete…" Margin="15,0,0,0"
                                                FontSize="11.5" Foreground="{DynamicResource C.Text}"
                                                TextTrimming="CharacterEllipsis" />
                                 </Grid>
                                 <Button Content="Apri impostazioni di rete" Style="{StaticResource GhostButton}"
-                                        Padding="10,5" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                        Padding="11,5" HorizontalAlignment="Left" Margin="0,9,0,0"
                                         Click="OnOpenNetwork" AutomationProperties.Name="Apri impostazioni di rete" />
                                 <TextBlock Text="Nebula legge lo stato e apre i controlli di Windows; il cambio rete richiede privilegi di amministratore."
-                                           Style="{StaticResource T.Caption}" FontSize="9" Margin="0,6,0,0"
+                                           Style="{StaticResource T.Caption}" FontSize="9.5" Margin="0,7,0,0"
                                            TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
@@ -309,7 +319,7 @@
                         <Border Background="{DynamicResource S.InnerBg}"
                                 BorderBrush="{DynamicResource S.InnerBorder}"
                                 BorderThickness="{DynamicResource S.BorderThickness}"
-                                CornerRadius="13" Padding="13,11" Margin="0,0,0,9">
+                                CornerRadius="{DynamicResource S.InnerRadius}" Padding="14,12" Margin="0,0,0,10">
                             <StackPanel>
                                 <Grid>
                                     <StackPanel Orientation="Horizontal">
@@ -324,15 +334,15 @@
                                                Foreground="{DynamicResource C.Text}" Text="—" />
                                 </Grid>
                                 <Slider x:Name="BrightnessSlider" Style="{StaticResource SlimSlider}"
-                                        Minimum="0" Maximum="100" Margin="0,8,0,0"
+                                        Minimum="0" Maximum="100" Margin="0,10,0,0"
                                         ValueChanged="OnBrightnessChanged"
                                         AutomationProperties.Name="Luminosità" />
                                 <TextBlock x:Name="BrightnessHint" Style="{StaticResource T.Caption}"
-                                           FontSize="9" Margin="0,5,0,0" TextWrapping="Wrap" />
+                                           FontSize="9.5" Margin="0,7,0,0" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
 
-                        <TextBlock x:Name="ControlStatus" Style="{StaticResource T.Caption}" FontSize="9.5"
+                        <TextBlock x:Name="ControlStatus" Style="{StaticResource T.Caption}" FontSize="10"
                                    Margin="2,0,2,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>
@@ -340,14 +350,14 @@
                 <!-- WIFI E BLUETOOTH -->
                 <Grid x:Name="NetworkPage" Visibility="Collapsed">
                     <StackPanel>
-                        <TextBlock Text="Connessioni rapide" Style="{StaticResource T.H2}" FontSize="18" />
+                        <TextBlock Text="Connessioni rapide" Style="{StaticResource T.H2}" FontSize="19" />
                         <TextBlock Text="Attiva le radio, scegli una rete e gestisci i dispositivi senza aprire il pannello di Windows."
-                                   Style="{StaticResource T.Caption}" Margin="0,3,0,12" />
+                                   Style="{StaticResource T.Caption}" Margin="0,4,0,14" TextWrapping="Wrap" />
 
                         <Border Background="{DynamicResource S.InnerBg}"
                                 BorderBrush="{DynamicResource S.InnerBorder}"
                                 BorderThickness="{DynamicResource S.BorderThickness}"
-                                CornerRadius="13" Padding="13,11" Margin="0,0,0,9">
+                                CornerRadius="{DynamicResource S.InnerRadius}" Padding="14,12" Margin="0,0,0,10">
                             <StackPanel>
                                 <Grid>
                                     <StackPanel Orientation="Horizontal">
@@ -362,9 +372,9 @@
                                               Click="OnWifiToggle" AutomationProperties.Name="Attiva Wi-Fi" />
                                 </Grid>
                                 <TextBlock x:Name="WifiStateText" Text="Rilevatore Wi-Fi…"
-                                           Style="{StaticResource T.Caption}" Margin="0,5,0,0" />
+                                           Style="{StaticResource T.Caption}" Margin="0,6,0,0" />
 
-                                <ItemsControl x:Name="WifiList" Margin="0,8,0,0">
+                                <ItemsControl x:Name="WifiList" Margin="0,9,0,0">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Button Style="{StaticResource NetworkRowButton}"
@@ -375,14 +385,14 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel>
-                                                        <TextBlock Text="{Binding Name}" FontSize="11.5"
+                                                        <TextBlock Text="{Binding Name}" FontSize="12"
                                                                    Foreground="{DynamicResource C.Text}"
                                                                    TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding Detail}" FontSize="9"
+                                                        <TextBlock Text="{Binding Detail}" FontSize="9.5"
                                                                    Foreground="{DynamicResource C.TextMuted}" />
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="1" Text="{Binding ActionLabel}"
-                                                               FontSize="9.5" Margin="8,0,0,0"
+                                                               FontSize="10" Margin="8,0,0,0"
                                                                Foreground="{DynamicResource C.AccentText}"
                                                                VerticalAlignment="Center" />
                                                 </Grid>
@@ -393,13 +403,13 @@
                                 <TextBlock x:Name="WifiEmptyText" Text="Nessuna rete trovata."
                                            Style="{StaticResource T.Caption}" Margin="2,4,0,0" />
 
-                                <Grid Margin="0,8,0,0">
+                                <Grid Margin="0,9,0,0">
                                     <Button Content="Aggiorna reti" Style="{StaticResource GhostButton}"
-                                            Padding="10,5" HorizontalAlignment="Left"
+                                            Padding="11,5" HorizontalAlignment="Left"
                                             Click="OnRefreshWireless"
                                             AutomationProperties.Name="Aggiorna reti Wi-Fi" />
                                     <Button Content="Impostazioni Wi-Fi" Style="{StaticResource GhostButton}"
-                                            Padding="10,5" HorizontalAlignment="Right"
+                                            Padding="11,5" HorizontalAlignment="Right"
                                             Click="OnOpenWifiSettings" AutomationProperties.Name="Impostazioni Wi-Fi" />
                                 </Grid>
                             </StackPanel>
@@ -408,7 +418,7 @@
                         <Border Background="{DynamicResource S.InnerBg}"
                                 BorderBrush="{DynamicResource S.InnerBorder}"
                                 BorderThickness="{DynamicResource S.BorderThickness}"
-                                CornerRadius="13" Padding="13,11" Margin="0,0,0,9">
+                                CornerRadius="{DynamicResource S.InnerRadius}" Padding="14,12" Margin="0,0,0,10">
                             <StackPanel>
                                 <Grid>
                                     <StackPanel Orientation="Horizontal">
@@ -423,9 +433,9 @@
                                               Click="OnBluetoothToggle" AutomationProperties.Name="Attiva Bluetooth" />
                                 </Grid>
                                 <TextBlock x:Name="BluetoothStateText" Text="Rilevatore Bluetooth…"
-                                           Style="{StaticResource T.Caption}" Margin="0,5,0,0" />
+                                           Style="{StaticResource T.Caption}" Margin="0,6,0,0" />
 
-                                <ItemsControl x:Name="BluetoothList" Margin="0,8,0,0">
+                                <ItemsControl x:Name="BluetoothList" Margin="0,9,0,0">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Button Style="{StaticResource NetworkRowButton}"
@@ -436,13 +446,13 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel>
-                                                        <TextBlock Text="{Binding Name}" FontSize="11.5"
+                                                        <TextBlock Text="{Binding Name}" FontSize="12"
                                                                    Foreground="{DynamicResource C.Text}"
                                                                    TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding Detail}" FontSize="9"
+                                                        <TextBlock Text="{Binding Detail}" FontSize="9.5"
                                                                    Foreground="{DynamicResource C.TextMuted}" />
                                                     </StackPanel>
-                                                    <TextBlock Grid.Column="1" Text="Gestisci" FontSize="9.5"
+                                                    <TextBlock Grid.Column="1" Text="Gestisci" FontSize="10"
                                                                Margin="8,0,0,0"
                                                                Foreground="{DynamicResource C.AccentText}"
                                                                VerticalAlignment="Center" />
@@ -455,13 +465,13 @@
                                            Style="{StaticResource T.Caption}" Margin="2,4,0,0" />
 
                                 <Button Content="Gestisci dispositivi Bluetooth" Style="{StaticResource GhostButton}"
-                                        Padding="10,5" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                        Padding="11,5" HorizontalAlignment="Left" Margin="0,9,0,0"
                                         Click="OnOpenBluetoothSettings"
                                         AutomationProperties.Name="Gestisci dispositivi Bluetooth" />
                             </StackPanel>
                         </Border>
 
-                        <TextBlock x:Name="WirelessStatus" Style="{StaticResource T.Caption}" FontSize="9.5"
+                        <TextBlock x:Name="WirelessStatus" Style="{StaticResource T.Caption}" FontSize="10"
                                    Margin="2,0,2,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>

@@ -3,11 +3,15 @@ using System.Windows.Media;
 
 namespace Nebula.Controls;
 
+/// <summary>
+/// Grafico sparkline della CPU. Materiale: linea d'accento a 1,8 px con area
+/// sfumata dello stesso colore; nessun alone.
+/// </summary>
 public sealed class Sparkline : FrameworkElement
 {
     private IReadOnlyList<double>? _values;
 
-    public Brush Stroke { get; set; } = Brushes.MediumPurple;
+    public Brush Stroke { get; set; } = new SolidColorBrush(Color.FromRgb(0x7C, 0x83, 0xE8));
     public Brush Fill { get; set; } = Brushes.Transparent;
 
     public IReadOnlyList<double>? Values
@@ -47,8 +51,8 @@ public sealed class Sparkline : FrameworkElement
         }
         line.Freeze();
 
-        var fill = new StreamGeometry();
-        using (StreamGeometryContext ctx = fill.Open())
+        var area = new StreamGeometry();
+        using (StreamGeometryContext ctx = area.Open())
         {
             ctx.BeginFigure(new Point(0, height), true, true);
             ctx.LineTo(points[0], true, false);
@@ -56,19 +60,14 @@ public sealed class Sparkline : FrameworkElement
                 ctx.LineTo(points[i], true, false);
             ctx.LineTo(new Point(width, height), true, false);
         }
-        fill.Freeze();
+        area.Freeze();
 
+        Color accent = Stroke is SolidColorBrush solid ? solid.Color : Color.FromRgb(0x7C, 0x83, 0xE8);
         var fillBrush = new LinearGradientBrush(
-            Color.FromArgb(90, 139, 92, 246),
-            Color.FromArgb(0, 139, 92, 246),
+            Color.FromArgb(64, accent.R, accent.G, accent.B),
+            Color.FromArgb(0, accent.R, accent.G, accent.B),
             new Point(0, 0), new Point(0, 1));
-        dc.DrawGeometry(fillBrush, null, fill);
-
-        var glowPen = new Pen(new SolidColorBrush(Color.FromArgb(60, 139, 92, 246)), 5)
-        {
-            LineJoin = PenLineJoin.Round
-        };
-        dc.DrawGeometry(null, glowPen, line);
+        dc.DrawGeometry(Fill ?? fillBrush, null, area);
 
         var pen = new Pen(Stroke, 1.8)
         {

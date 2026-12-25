@@ -1,8 +1,10 @@
 # Nebula Taskbar Studio
 
-Dock e pannello di personalizzazione per Windows, scritto in WPF su .NET 8. Nebula sostituisce la taskbar con una dock in vetro, animazioni fluide, una **barra di ricerca intelligente** in basso, widget, controlli rapidi, **schede delle finestre** e uno studio di impostazioni interamente in italiano.
+Dock e pannello di personalizzazione per Windows, scritto in WPF su .NET 8. Nebula sostituisce la taskbar con una dock materiale, superfici piene, animazioni fluide, una **barra di ricerca intelligente** in basso, widget, controlli rapidi, **schede delle finestre** e uno studio di impostazioni interamente in italiano.
 
 L'obiettivo di questa revisione è la sicurezza d'uso quotidiano: anche terminando Nebula forzatamente, le finestre raggruppate e la taskbar di Windows devono tornare disponibili senza rilanciare nulla.
+
+**Novità 1.20.0:** tutta la grafica di Nebula è stata ricostruita con il sistema **Materiale**: superfici piene a livelli tonali, contorni neutri da 1 px, un solo accento di stato e nessun alone né neon. Barra, Dockbar, schede delle finestre, pannelli, ricerca, widget e Studio condividono la stessa scala di forme (schede 18–24 px, controlli 10–12 px, chip 8 px) e misure intere per slot icona, indicatori e pulsanti, con palette e temi riletti in chiave tonale: i temi "Neon Grid" e "Cyber" ora si chiamano **Cobalto** e **Notturno**, i preset di superficie **Vetro, Minimal, Netto, Soft, Mono e Materiale**, le finiture della barra **Materiale (predefinito), Vetro, Monocolore piatto e Monocolore con bordo** (gli id salvati non cambiano). Tutte le misure e i token sono descritti in `docs/design-materiale.md`.
 
 **Novità 1.19.0:** quando la barra di Nebula **sostituisce la taskbar di Windows** ora ne diventa davvero la barra nativa: Nebula ospita una propria finestra `Shell_TrayWnd` e riceve le **icone dell'area di notifica** delle applicazioni. Le icone promosse compaiono nella barra, le altre dietro il **chevron**; clic, doppio clic e tasto destro arrivano all'app come sulla taskbar di Windows, e ogni notifica viene inoltrata anche a Explorer così il ripristino resta completo. Il selftest registra un'icona reale con `Shell_NotifyIcon`, verifica che Nebula la riceva, la mostri, la clicchi e la rimuova.
 

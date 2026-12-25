@@ -8,7 +8,13 @@
         ResizeMode="NoResize" UseLayoutRounding="True" SnapsToDevicePixels="True"
         FontFamily="Segoe UI Variable Text, Segoe UI">
 
-    <Grid x:Name="Root" Margin="26,22,26,26" Opacity="0">
+    <!--
+        Barra "materiale": una lastra piena, illuminata dall'alto, con un bordo
+        neutro da 1 px. I livelli sono pochi e ognuno ha un compito:
+        sfondo (solo Vetro), tinta (solo Vetro), luce e ombra della lastra,
+        tinta d'accento, grana, filo superiore, bisello e riflesso del puntatore.
+    -->
+    <Grid x:Name="Root" Margin="26,20,26,24" Opacity="0">
         <Border x:Name="Shell" CornerRadius="{Binding ShellCornerRadius}"
                 Background="{DynamicResource C.DockShell}"
                 BorderBrush="{Binding StrokeBrush}" BorderThickness="1"
@@ -19,240 +25,211 @@
 
             <Grid ClipToBounds="False">
                 <Grid x:Name="ShellChrome">
-                <Border CornerRadius="{Binding ShellCornerRadius}" Background="{Binding Backdrop}"
-                        Visibility="{Binding BackdropVisibility}" Opacity="0.42" />
+                    <!-- Vetro: il wallpaper sfocato e il velo del tema. -->
+                    <Border CornerRadius="{Binding ShellCornerRadius}" Background="{Binding Backdrop}"
+                            Visibility="{Binding BackdropVisibility}" Opacity="0.50" />
+                    <Border CornerRadius="{Binding ShellCornerRadius}" Background="{Binding TintBrush}"
+                            Visibility="{Binding TintVisibility}" />
 
-                <Border CornerRadius="{Binding ShellCornerRadius}" Background="{Binding TintBrush}" />
+                    <!-- Lastra: luce in alto, ombra in basso. -->
+                    <Border CornerRadius="{Binding ShellCornerRadius}" IsHitTestVisible="False"
+                            Visibility="{Binding ChromeMaterialVisibility}"
+                            Background="{DynamicResource C.DockSweep}" />
 
-                <!-- Superficie Studio: lavaggio diagonale, due aloni d'accento,
-                     grana fine e filo di luce superiore. Sono livelli separati,
-                     quindi seguono tema e impostazioni senza ricalcolare nulla. -->
-                <Border CornerRadius="{Binding ShellCornerRadius}" IsHitTestVisible="False"
-                        Visibility="{Binding ChromeMaterialVisibility}"
-                        Background="{DynamicResource C.DockSweep}" />
+                    <!-- Tinta d'accento: un velo tonale, non un bagliore. -->
+                    <Border CornerRadius="{Binding ShellCornerRadius}" IsHitTestVisible="False"
+                            Visibility="{Binding ChromeGlowVisibility}"
+                            Background="{DynamicResource C.DockGlow}" />
 
-                <Border CornerRadius="{Binding ShellCornerRadius}" IsHitTestVisible="False"
-                        Visibility="{Binding ChromeGlowVisibility}">
-                    <Border.Background>
-                        <RadialGradientBrush Center="0.12,0.05" GradientOrigin="0.12,0.05"
-                                             RadiusX="0.55" RadiusY="1.7">
-                            <GradientStop Color="{DynamicResource C.AccentColor}" Offset="0" />
-                            <GradientStop Color="#008B7CF6" Offset="1" />
-                        </RadialGradientBrush>
-                    </Border.Background>
-                    <Border.Opacity>0.42</Border.Opacity>
-                </Border>
+                    <Border CornerRadius="{Binding ShellCornerRadius}" Background="{DynamicResource C.DockGrain}"
+                            IsHitTestVisible="False" Opacity="0.45"
+                            Visibility="{Binding ChromeGrainVisibility}" />
 
-                <Border CornerRadius="{Binding ShellCornerRadius}" IsHitTestVisible="False"
-                        Visibility="{Binding ChromeGlowVisibility}">
-                    <Border.Background>
-                        <RadialGradientBrush Center="0.9,0.55" GradientOrigin="0.9,0.55"
-                                             RadiusX="0.45" RadiusY="1.5">
-                            <GradientStop Color="{DynamicResource C.Accent2Color}" Offset="0" />
-                            <GradientStop Color="#0022D3EE" Offset="1" />
-                        </RadialGradientBrush>
-                    </Border.Background>
-                    <Border.Opacity>0.26</Border.Opacity>
-                </Border>
-
-                <Border CornerRadius="{Binding ShellCornerRadius}" Background="{DynamicResource C.DockGrain}"
-                        IsHitTestVisible="False" Opacity="0.85"
-                        Visibility="{Binding ChromeGrainVisibility}" />
-
-                <Border CornerRadius="{Binding InnerRadius}" IsHitTestVisible="False"
-                        Visibility="{Binding ChromeMaterialVisibility}"
-                        BorderThickness="0,1,0,0" BorderBrush="{DynamicResource C.DockGlint}" />
-
-                <!-- Bevel: a light line just inside the top stroke and a dark one
-                     just above the bottom stroke. Both are rounded, so no line
-                     stops in mid-air over a corner, and both are theme-aware: on
-                     a light preset a white line used to disappear.
-                     Sul bordo basso dello schermo le due linee inferiori
-                     sparirebbero nella cornice del monitor, quindi si spengono. -->
-                <Border CornerRadius="{Binding InnerRadius}" IsHitTestVisible="False"
-                        BorderThickness="0,1,0,0" BorderBrush="{DynamicResource C.DockHighlight}" />
-
-                <Grid Visibility="{Binding ChromeBottomLineVisibility}">
                     <Border CornerRadius="{Binding InnerRadius}" IsHitTestVisible="False"
-                            BorderThickness="0,0,0,1" BorderBrush="{DynamicResource C.DockShade}" />
+                            Visibility="{Binding ChromeMaterialVisibility}"
+                            BorderThickness="0,1,0,0" BorderBrush="{DynamicResource C.DockGlint}" />
 
-                    <Border CornerRadius="{Binding InnerRadius}" Margin="1" IsHitTestVisible="False"
-                            BorderThickness="0,0,0,1" BorderBrush="{DynamicResource C.AccentGrad}" Opacity="0.22"
-                            Visibility="{Binding ChromeShimmerVisibility}" />
-                </Grid>
+                    <Border CornerRadius="{Binding InnerRadius}" IsHitTestVisible="False"
+                            BorderThickness="0,1,0,0" BorderBrush="{DynamicResource C.DockHighlight}" />
 
-                <Border x:Name="LiquidSheen" Width="320" HorizontalAlignment="Left"
-                        CornerRadius="{Binding ShellCornerRadius}"
-                        IsHitTestVisible="False" Opacity="0.18"
-                        Visibility="{Binding ChromeSheenVisibility}">
-                    <Border.Background>
-                        <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5"
-                                             RadiusX="0.5" RadiusY="1.5">
-                            <GradientStop Color="#66FFFFFF" Offset="0" />
-                            <GradientStop Color="#00FFFFFF" Offset="1" />
-                        </RadialGradientBrush>
-                    </Border.Background>
-                    <Border.RenderTransform>
-                        <TranslateTransform x:Name="SheenShift" />
-                    </Border.RenderTransform>
-                </Border>
+                    <Grid Visibility="{Binding ChromeBottomLineVisibility}">
+                        <Border CornerRadius="{Binding InnerRadius}" IsHitTestVisible="False"
+                                BorderThickness="0,0,0,1" BorderBrush="{DynamicResource C.DockShade}" />
+                        <Border CornerRadius="{Binding InnerRadius}" Margin="10,0,10,1" IsHitTestVisible="False"
+                                BorderThickness="0,0,0,1" BorderBrush="{DynamicResource C.Accent}" Opacity="0.45"
+                                Visibility="{Binding ChromeShimmerVisibility}" />
+                    </Grid>
 
-                <!-- Finiture semplici: un unico colore pieno, senza bagliori,
-                     grana, riflessi o ombre. -->
-                <Border x:Name="FlatFill" CornerRadius="{Binding ShellCornerRadius}"
-                        Background="{Binding FlatFillBrush}" IsHitTestVisible="False"
-                        Visibility="{Binding FlatFillVisibility}" />
+                    <Border x:Name="LiquidSheen" Width="320" HorizontalAlignment="Left"
+                            CornerRadius="{Binding ShellCornerRadius}"
+                            IsHitTestVisible="False" Opacity="0.10"
+                            Visibility="{Binding ChromeSheenVisibility}">
+                        <Border.Background>
+                            <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5"
+                                                 RadiusX="0.5" RadiusY="1.5">
+                                <GradientStop Color="#66FFFFFF" Offset="0" />
+                                <GradientStop Color="#00FFFFFF" Offset="1" />
+                            </RadialGradientBrush>
+                        </Border.Background>
+                        <Border.RenderTransform>
+                            <TranslateTransform x:Name="SheenShift" />
+                        </Border.RenderTransform>
+                    </Border>
+
+                    <!-- Finiture semplici: un unico colore pieno. -->
+                    <Border x:Name="FlatFill" CornerRadius="{Binding ShellCornerRadius}"
+                            Background="{Binding FlatFillBrush}" IsHitTestVisible="False"
+                            Visibility="{Binding FlatFillVisibility}" />
                 </Grid>
 
                 <Grid x:Name="ZoneHost" VerticalAlignment="Center" Margin="{Binding ZoneHostMargin}">
                     <StackPanel x:Name="AppsZone" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="StartButton" Width="{Binding ItemSize}" Height="{Binding ItemSize}"
-                            Style="{StaticResource DockOrbButton}" Click="OnStartClick"
-                            ToolTip="Start di Nebula  ·  tasto Windows">
-                        <UniformGrid Rows="2" Columns="2"
-                                     Width="{Binding StartGlyphSize}" Height="{Binding StartGlyphSize}">
-                            <Border Margin="1" CornerRadius="2"
-                                    Background="{DynamicResource C.AccentGrad}" />
-                            <Border Margin="1" CornerRadius="2"
-                                    Background="{DynamicResource C.AccentGrad}" />
-                            <Border Margin="1" CornerRadius="2"
-                                    Background="{DynamicResource C.AccentGrad}" />
-                            <Border Margin="1" CornerRadius="2"
-                                    Background="{DynamicResource C.AccentGrad}" />
-                        </UniformGrid>
-                    </Button>
+                        <Button x:Name="StartButton" Width="{Binding ItemSize}" Height="{Binding ItemSize}"
+                                Style="{StaticResource DockOrbButton}" Click="OnStartClick"
+                                ToolTip="Start di Nebula  ·  tasto Windows">
+                            <UniformGrid Rows="2" Columns="2"
+                                         Width="{Binding StartGlyphSize}" Height="{Binding StartGlyphSize}">
+                                <Border Margin="1" CornerRadius="2.5"
+                                        Background="{DynamicResource C.OnPrimaryContainer}" />
+                                <Border Margin="1" CornerRadius="2.5"
+                                        Background="{DynamicResource C.OnPrimaryContainer}" />
+                                <Border Margin="1" CornerRadius="2.5"
+                                        Background="{DynamicResource C.OnPrimaryContainer}" />
+                                <Border Margin="1" CornerRadius="2.5"
+                                        Background="{DynamicResource C.OnPrimaryContainer}" />
+                            </UniformGrid>
+                        </Button>
 
-                    <!-- Space the bar keeps for the dockbar when it is docked
-                         inside the bar, right next to the Start button. Only the
-                         bar on the capsule's own monitor shows it. -->
-                    <Border x:Name="IslandSlot"
-                            Width="{Binding IslandSlotWidth}"
-                            Margin="{Binding IslandSlotMargin}"
-                            Visibility="Collapsed"
-                            Background="Transparent" />
+                        <!-- Spazio riservato alla dockbar accanto a Start. -->
+                        <Border x:Name="IslandSlot"
+                                Width="{Binding IslandSlotWidth}"
+                                Margin="{Binding IslandSlotMargin}"
+                                Visibility="Collapsed"
+                                Background="Transparent" />
 
-                    <Border Width="1" Height="{Binding SeparatorHeight}"
-                            Margin="{Binding SeparatorMargin}" VerticalAlignment="Center"
-                            Background="{DynamicResource C.Separator}" />
+                        <Border Width="1" Height="{Binding SeparatorHeight}"
+                                Margin="{Binding SeparatorMargin}" VerticalAlignment="Center"
+                                Background="{DynamicResource C.Separator}" />
 
-                    <ItemsControl x:Name="DockItems" ItemsSource="{Binding Items}" VerticalAlignment="Center">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource DockAppButton}"
-                                        Width="{Binding DataContext.ItemSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        Height="{Binding DataContext.ItemSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        Margin="{Binding DataContext.ItemMargin, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                        Click="OnItemClick" MouseRightButtonUp="OnItemRightClick"
-                                        PreviewMouseDown="OnItemMiddleDown"
-                                        MouseEnter="OnDockItemEnter" MouseLeave="OnDockItemLeave"
-                                        AllowDrop="True"
-                                        PreviewMouseLeftButtonDown="OnItemDragStart"
-                                        PreviewMouseMove="OnItemDragMove"
-                                        DragOver="OnItemDragOver" DragLeave="OnItemDragLeave"
-                                        Drop="OnItemDrop">
-                                    <Grid>
-                                        <!-- The indicator lane exists for every icon, running or
-                                             not: an Auto row was removed only when an app was open
-                                             and shifted that icon 1.5 px off the others. -->
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="*" />
-                                            <RowDefinition Height="{Binding DataContext.IndicatorLaneLength, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
-                                        </Grid.RowDefinitions>
-                                        <Border x:Name="ActiveGlow" Grid.RowSpan="2"
-                                                CornerRadius="{Binding DataContext.ItemRadius, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                Background="{DynamicResource C.AccentFaint}" Opacity="0" />
-                                        <Border Grid.Row="0" Margin="1"
-                                                CornerRadius="{Binding IconPlateCornerRadius}"
-                                                Background="{DynamicResource C.AccentSoft}"
-                                                Opacity="{Binding IconPlateOpacity}"
-                                                Visibility="{Binding IconPlateVisibility}" />
-                                        <Border x:Name="IconShell" Grid.Row="0"
-                                                Width="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                Height="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                CornerRadius="{Binding IconCornerRadius}"
-                                                Background="Transparent" Padding="0"
-                                                Visibility="{Binding HasIcon, Converter={StaticResource BoolVis}}">
-                                            <Image Source="{Binding DisplayIcon}"
-                                                   Width="{Binding IconDisplaySize}"
-                                                   Height="{Binding IconDisplaySize}"
-                                                   Stretch="Uniform"
-                                                   Clip="{Binding IconClip}"
-                                                   Opacity="{Binding StateOpacity}"
-                                                   RenderOptions.BitmapScalingMode="HighQuality" />
-                                        </Border>
-                                        <Border Grid.Row="0" CornerRadius="{Binding IconCornerRadius}" Margin="1"
-                                                Background="{DynamicResource C.AccentSoft}"
-                                                Visibility="{Binding HasIcon, Converter={StaticResource InverseBoolVis}}">
-                                            <TextBlock Text="{Binding Initial}" FontSize="16" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource C.Text}"
-                                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
-                                        </Border>
-                                        <Border x:Name="OpenIndicator" Grid.Row="1"
-                                                Width="{Binding IndicatorWidth}" Height="{Binding IndicatorHeight}"
-                                                CornerRadius="{Binding IndicatorRadius}"
-                                                Background="{DynamicResource C.TextMuted}"
-                                                Visibility="{Binding OpenIndicatorVisibility}"
-                                                VerticalAlignment="Center" Margin="0" />
-                                        <Border x:Name="MinimizedIndicator" Grid.Row="1"
-                                                Width="{Binding IndicatorWidth}" Height="{Binding IndicatorHeight}"
-                                                CornerRadius="{Binding IndicatorRadius}"
-                                                Background="{DynamicResource C.Warn}"
-                                                Visibility="{Binding MinimizedIndicatorVisibility}"
-                                                VerticalAlignment="Center" Margin="0" />
-                                        <Border x:Name="ClosedIndicator" Grid.Row="1"
-                                                Width="{Binding IndicatorWidth}" Height="{Binding IndicatorHeight}"
-                                                CornerRadius="{Binding IndicatorRadius}"
-                                                Background="{DynamicResource C.TextFaint}"
-                                                Opacity="0.55"
-                                                Visibility="{Binding ClosedIndicatorVisibility}"
-                                                VerticalAlignment="Center" Margin="0" />
-                                    </Grid>
-                                    <Button.ToolTip>
-                                        <StackPanel MaxWidth="280">
-                                            <TextBlock Text="{Binding TooltipTitle}" FontWeight="SemiBold"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding TooltipSubtitle}" FontSize="11"
-                                                       Foreground="{DynamicResource C.TextMuted}" Margin="0,2,0,0"
-                                                       TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </Button.ToolTip>
-                                </Button>
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding IconStyle}" Value="tile">
-                                        <Setter TargetName="IconShell" Property="Background" Value="{DynamicResource C.Hover}" />
-                                        <Setter TargetName="IconShell" Property="Padding" Value="3" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding IconStyle}" Value="circle">
-                                        <Setter TargetName="IconShell" Property="Background" Value="{DynamicResource C.AccentSoft}" />
-                                        <Setter TargetName="IconShell" Property="Padding" Value="3" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding IconStyle}" Value="mono">
-                                        <Setter TargetName="IconShell" Property="Background" Value="{DynamicResource C.Hover}" />
-                                        <Setter TargetName="IconShell" Property="Padding" Value="3" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding IconStyle}" Value="neon">
-                                        <Setter TargetName="IconShell" Property="Background" Value="{DynamicResource C.AccentFaint}" />
-                                        <Setter TargetName="IconShell" Property="BorderBrush" Value="{DynamicResource C.Accent}" />
-                                        <Setter TargetName="IconShell" Property="BorderThickness" Value="1" />
-                                        <Setter TargetName="IconShell" Property="Padding" Value="3" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                        <Setter TargetName="OpenIndicator" Property="Width" Value="22" />
-                                        <Setter TargetName="OpenIndicator" Property="Background"
-                                                Value="{DynamicResource C.AccentGrad}" />
-                                        <Setter TargetName="ActiveGlow" Property="Opacity" Value="0.9" />
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                        <ItemsControl x:Name="DockItems" ItemsSource="{Binding Items}" VerticalAlignment="Center">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource DockAppButton}"
+                                            Width="{Binding DataContext.ItemSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            Height="{Binding DataContext.ItemSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            Margin="{Binding DataContext.ItemMargin, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            Click="OnItemClick" MouseRightButtonUp="OnItemRightClick"
+                                            PreviewMouseDown="OnItemMiddleDown"
+                                            MouseEnter="OnDockItemEnter" MouseLeave="OnDockItemLeave"
+                                            AllowDrop="True"
+                                            PreviewMouseLeftButtonDown="OnItemDragStart"
+                                            PreviewMouseMove="OnItemDragMove"
+                                            DragOver="OnItemDragOver" DragLeave="OnItemDragLeave"
+                                            Drop="OnItemDrop">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="*" />
+                                                <RowDefinition Height="{Binding DataContext.IndicatorLaneLength, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                            </Grid.RowDefinitions>
 
+                                            <!-- App attiva: piastra tonale dell'accento. -->
+                                            <Border x:Name="ActivePlate" Grid.RowSpan="2"
+                                                    CornerRadius="{Binding DataContext.ItemRadius, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    Background="{DynamicResource C.PrimaryContainer}" Opacity="0" />
+
+                                            <Border Grid.Row="0" Margin="1"
+                                                    CornerRadius="{Binding IconPlateCornerRadius}"
+                                                    Background="{DynamicResource C.ItemHover}"
+                                                    Opacity="{Binding IconPlateOpacity}"
+                                                    Visibility="{Binding IconPlateVisibility}" />
+
+                                            <Border x:Name="IconShell" Grid.Row="0"
+                                                    Width="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    Height="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                    CornerRadius="{Binding IconCornerRadius}"
+                                                    Background="Transparent" Padding="0"
+                                                    Visibility="{Binding HasIcon, Converter={StaticResource BoolVis}}">
+                                                <Image Source="{Binding DisplayIcon}"
+                                                       Width="{Binding IconDisplaySize}"
+                                                       Height="{Binding IconDisplaySize}"
+                                                       Stretch="Uniform"
+                                                       Clip="{Binding IconClip}"
+                                                       Opacity="{Binding StateOpacity}"
+                                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Border>
+                                            <Border Grid.Row="0" CornerRadius="{Binding IconCornerRadius}" Margin="1"
+                                                    Background="{DynamicResource C.PrimaryContainer}"
+                                                    Visibility="{Binding HasIcon, Converter={StaticResource InverseBoolVis}}">
+                                                <TextBlock Text="{Binding Initial}" FontSize="15" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource C.OnPrimaryContainer}"
+                                                           VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                            </Border>
+
+                                            <Border x:Name="OpenIndicator" Grid.Row="1"
+                                                    Width="{Binding IndicatorWidth}" Height="{Binding IndicatorHeight}"
+                                                    CornerRadius="{Binding IndicatorRadius}"
+                                                    Background="{DynamicResource C.TextMuted}"
+                                                    Visibility="{Binding OpenIndicatorVisibility}"
+                                                    VerticalAlignment="Center" Margin="0" />
+                                            <Border x:Name="MinimizedIndicator" Grid.Row="1"
+                                                    Width="{Binding IndicatorWidth}" Height="{Binding IndicatorHeight}"
+                                                    CornerRadius="{Binding IndicatorRadius}"
+                                                    Background="{DynamicResource C.Warn}"
+                                                    Visibility="{Binding MinimizedIndicatorVisibility}"
+                                                    VerticalAlignment="Center" Margin="0" />
+                                            <Border x:Name="ClosedIndicator" Grid.Row="1"
+                                                    Width="{Binding IndicatorWidth}" Height="{Binding IndicatorHeight}"
+                                                    CornerRadius="{Binding IndicatorRadius}"
+                                                    Background="{DynamicResource C.TextFaint}"
+                                                    Opacity="0.5"
+                                                    Visibility="{Binding ClosedIndicatorVisibility}"
+                                                    VerticalAlignment="Center" Margin="0" />
+                                        </Grid>
+                                        <Button.ToolTip>
+                                            <StackPanel MaxWidth="280">
+                                                <TextBlock Text="{Binding TooltipTitle}" FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding TooltipSubtitle}" FontSize="11"
+                                                           Foreground="{DynamicResource C.TextMuted}" Margin="0,2,0,0"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Button.ToolTip>
+                                    </Button>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IconStyle}" Value="tile">
+                                            <Setter TargetName="IconShell" Property="Background" Value="{DynamicResource C.Hover}" />
+                                            <Setter TargetName="IconShell" Property="Padding" Value="3" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IconStyle}" Value="circle">
+                                            <Setter TargetName="IconShell" Property="Background" Value="{DynamicResource C.AccentSoft}" />
+                                            <Setter TargetName="IconShell" Property="Padding" Value="3" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IconStyle}" Value="mono">
+                                            <Setter TargetName="IconShell" Property="Background" Value="{DynamicResource C.Hover}" />
+                                            <Setter TargetName="IconShell" Property="Padding" Value="3" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IconStyle}" Value="neon">
+                                            <Setter TargetName="IconShell" Property="Background" Value="{DynamicResource C.PrimaryContainer}" />
+                                            <Setter TargetName="IconShell" Property="BorderBrush" Value="{DynamicResource C.Accent}" />
+                                            <Setter TargetName="IconShell" Property="BorderThickness" Value="1" />
+                                            <Setter TargetName="IconShell" Property="Padding" Value="3" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                            <Setter TargetName="OpenIndicator" Property="Width" Value="18" />
+                                            <Setter TargetName="OpenIndicator" Property="Background"
+                                                    Value="{DynamicResource C.Accent}" />
+                                            <Setter TargetName="ActivePlate" Property="Opacity" Value="1" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
 
                     <StackPanel x:Name="SystemZone" Orientation="Horizontal" VerticalAlignment="Center">
@@ -265,170 +242,163 @@
                                       PanningMode="HorizontalOnly"
                                       PreviewMouseWheel="OnWidgetScrollerWheel"
                                       CanContentScroll="False" Focusable="False">
-                        <ItemsControl x:Name="TaskbarWidgets" ItemsSource="{Binding TaskbarWidgetItems}"
-                                      VerticalAlignment="Center">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Button Style="{StaticResource TaskbarWidgetButton}"
-                                            Click="OnTaskbarWidgetClick"
-                                            MouseEnter="OnTaskbarWidgetPointerEnter"
-                                            MouseLeave="OnTaskbarWidgetPointerLeave"
-                                            AllowDrop="True"
-                                            PreviewMouseLeftButtonDown="OnTaskbarWidgetDragStart"
-                                            PreviewMouseMove="OnTaskbarWidgetDragMove"
-                                            DragOver="OnTaskbarWidgetDragOver"
-                                            DragLeave="OnTaskbarWidgetDragLeave"
-                                            Drop="OnTaskbarWidgetDrop"
-                                            ToolTip="{Binding Tooltip}">
-                                        <Grid x:Name="WidgetRoot" MinHeight="28" RenderTransformOrigin="0.5,0.5">
-                                            <Grid.RenderTransform>
-                                                <ScaleTransform x:Name="WidgetGrow" ScaleX="1" ScaleY="1" />
-                                            </Grid.RenderTransform>
-                                            <Border x:Name="SeparatorPart" Width="1" Height="20"
-                                                    Background="{DynamicResource C.StrokeSoft}"
-                                                    Visibility="Collapsed" />
+                            <ItemsControl x:Name="TaskbarWidgets" ItemsSource="{Binding TaskbarWidgetItems}"
+                                          VerticalAlignment="Center">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource TaskbarWidgetButton}"
+                                                Click="OnTaskbarWidgetClick"
+                                                MouseEnter="OnTaskbarWidgetPointerEnter"
+                                                MouseLeave="OnTaskbarWidgetPointerLeave"
+                                                AllowDrop="True"
+                                                PreviewMouseLeftButtonDown="OnTaskbarWidgetDragStart"
+                                                PreviewMouseMove="OnTaskbarWidgetDragMove"
+                                                DragOver="OnTaskbarWidgetDragOver"
+                                                DragLeave="OnTaskbarWidgetDragLeave"
+                                                Drop="OnTaskbarWidgetDrop"
+                                                ToolTip="{Binding Tooltip}">
+                                            <Grid x:Name="WidgetRoot" MinHeight="28" RenderTransformOrigin="0.5,0.5">
+                                                <Grid.RenderTransform>
+                                                    <ScaleTransform x:Name="WidgetGrow" ScaleX="1" ScaleY="1" />
+                                                </Grid.RenderTransform>
+                                                <Border x:Name="SeparatorPart" Width="1" Height="20"
+                                                        Background="{DynamicResource C.Separator}"
+                                                        Visibility="Collapsed" />
 
-                                            <StackPanel x:Name="ClockPart" VerticalAlignment="Center"
-                                                        Visibility="Collapsed">
-                                                <TextBlock Text="{Binding PrimaryText}" FontSize="14.5"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource C.Text}"
-                                                           Typography.NumeralAlignment="Tabular" />
-                                                <TextBlock Text="{Binding SecondaryText}" FontSize="9.5"
-                                                           Foreground="{DynamicResource C.TextMuted}"
-                                                           Visibility="{Binding HasSecondaryText, Converter={StaticResource BoolVis}}" />
-                                            </StackPanel>
-
-                                            <StackPanel x:Name="MetricPart" Width="82"
-                                                        VerticalAlignment="Center"
-                                                        Visibility="Collapsed">
-                                                <Grid>
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons"
-                                                                   FontSize="9"
-                                                                   Foreground="{DynamicResource C.TextMuted}"
-                                                                   VerticalAlignment="Center" />
-                                                        <TextBlock Text="{Binding Label}" FontSize="8.5"
-                                                                   Margin="4,0,0,0"
-                                                                   Foreground="{DynamicResource C.TextMuted}"
-                                                                   VerticalAlignment="Center" />
-                                                    </StackPanel>
-                                                    <TextBlock Text="{Binding PrimaryText}" FontSize="8.5"
-                                                               HorizontalAlignment="Right"
-                                                               Foreground="{DynamicResource C.Text}"
-                                                               VerticalAlignment="Center" />
-                                                </Grid>
-                                                <ProgressBar Style="{StaticResource MiniBar}" Maximum="100"
-                                                             Value="{Binding Value, Mode=OneWay}"
-                                                             Margin="0,2,0,2" />
-                                                <Grid Visibility="{Binding HasSecondBar, Converter={StaticResource BoolVis}}">
-                                                    <TextBlock Text="{Binding Label2}" FontSize="8.5"
-                                                               Foreground="{DynamicResource C.TextMuted}" />
-                                                    <TextBlock Text="{Binding Value2Text}" FontSize="8.5"
-                                                               HorizontalAlignment="Right"
-                                                               Foreground="{DynamicResource C.Text}" />
-                                                </Grid>
-                                                <ProgressBar Style="{StaticResource MiniBar}" Maximum="100"
-                                                             Value="{Binding Value2, Mode=OneWay}"
-                                                             Margin="0,2,0,0"
-                                                             Visibility="{Binding HasSecondBar, Converter={StaticResource BoolVis}}" />
-                                            </StackPanel>
-
-                                            <StackPanel x:Name="TextPart" Orientation="Horizontal"
-                                                        VerticalAlignment="Center"
-                                                        Visibility="Collapsed">
-                                                <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons"
-                                                           FontSize="12"
-                                                           Foreground="{DynamicResource C.TextMuted}"
-                                                           VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding PrimaryText}" FontSize="10.5"
-                                                           Margin="5,0,0,0"
-                                                           Foreground="{DynamicResource C.Text}"
-                                                           VerticalAlignment="Center" MaxWidth="110"
-                                                           TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-
-                                            <StackPanel x:Name="MediaPart" Orientation="Horizontal"
-                                                        VerticalAlignment="Center"
-                                                        Visibility="Collapsed">
-                                                <Border Width="24" Height="24" CornerRadius="12"
-                                                        Background="{DynamicResource C.AccentSoft}">
-                                                    <TextBlock Text="{Binding MediaGlyph}"
-                                                               FontFamily="Segoe Fluent Icons" FontSize="11"
-                                                               Foreground="{DynamicResource C.AccentText}"
-                                                               HorizontalAlignment="Center"
-                                                               VerticalAlignment="Center" />
-                                                </Border>
-                                                <StackPanel Margin="8,0,2,0" VerticalAlignment="Center"
-                                                            Visibility="{Binding MediaTextVisibility}">
-                                                    <TextBlock Text="{Binding MediaTitle}" FontSize="10.5"
+                                                <StackPanel x:Name="ClockPart" VerticalAlignment="Center"
+                                                            Visibility="Collapsed">
+                                                    <TextBlock Text="{Binding PrimaryText}" FontSize="14.5"
                                                                FontWeight="SemiBold"
                                                                Foreground="{DynamicResource C.Text}"
-                                                               MaxWidth="190" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="{Binding MediaArtist}" FontSize="8.5"
+                                                               Typography.NumeralAlignment="Tabular" />
+                                                    <TextBlock Text="{Binding SecondaryText}" FontSize="10"
                                                                Foreground="{DynamicResource C.TextMuted}"
-                                                               MaxWidth="190" TextTrimming="CharacterEllipsis"
-                                                               Visibility="{Binding HasMediaArtist, Converter={StaticResource BoolVis}}" />
+                                                               Visibility="{Binding HasSecondaryText, Converter={StaticResource BoolVis}}" />
                                                 </StackPanel>
-                                            </StackPanel>
 
-                                            <TextBlock x:Name="IconPart" Text="{Binding Glyph}"
-                                                       FontFamily="Segoe Fluent Icons" FontSize="13.5"
-                                                       Foreground="{DynamicResource C.TextMuted}"
-                                                       VerticalAlignment="Center"
-                                                       Visibility="Collapsed" />
-                                        </Grid>
-                                    </Button>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding KindKey}" Value="Clock">
-                                            <Setter TargetName="ClockPart" Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding KindKey}" Value="Metric">
-                                            <Setter TargetName="MetricPart" Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding KindKey}" Value="Text">
-                                            <Setter TargetName="TextPart" Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding KindKey}" Value="Icon">
-                                            <Setter TargetName="IconPart" Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding KindKey}" Value="Media">
-                                            <Setter TargetName="MediaPart" Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding KindKey}" Value="Separator">
-                                            <Setter TargetName="SeparatorPart" Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
+                                                <StackPanel x:Name="MetricPart" Width="86"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="Collapsed">
+                                                    <Grid>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons"
+                                                                       FontSize="9.5"
+                                                                       Foreground="{DynamicResource C.TextMuted}"
+                                                                       VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding Label}" FontSize="9"
+                                                                       Margin="4,0,0,0"
+                                                                       Foreground="{DynamicResource C.TextMuted}"
+                                                                       VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding PrimaryText}" FontSize="9.5"
+                                                                   FontWeight="SemiBold" HorizontalAlignment="Right"
+                                                                   Foreground="{DynamicResource C.Text}"
+                                                                   VerticalAlignment="Center" />
+                                                    </Grid>
+                                                    <ProgressBar Style="{StaticResource MiniBar}" Maximum="100"
+                                                                 Value="{Binding Value, Mode=OneWay}"
+                                                                 Margin="0,3,0,2" />
+                                                    <Grid Visibility="{Binding HasSecondBar, Converter={StaticResource BoolVis}}">
+                                                        <TextBlock Text="{Binding Label2}" FontSize="9"
+                                                                   Foreground="{DynamicResource C.TextMuted}" />
+                                                        <TextBlock Text="{Binding Value2Text}" FontSize="9"
+                                                                   FontWeight="SemiBold" HorizontalAlignment="Right"
+                                                                   Foreground="{DynamicResource C.Text}" />
+                                                    </Grid>
+                                                    <ProgressBar Style="{StaticResource MiniBar}" Maximum="100"
+                                                                 Value="{Binding Value2, Mode=OneWay}"
+                                                                 Margin="0,3,0,0"
+                                                                 Visibility="{Binding HasSecondBar, Converter={StaticResource BoolVis}}" />
+                                                </StackPanel>
 
-                                        <!-- Icon-only mode keeps just the glyph; the
-                                             separator remains a line. -->
-                                        <DataTrigger Binding="{Binding IsIconMode}" Value="True">
-                                            <Setter TargetName="ClockPart" Property="Visibility" Value="Collapsed" />
-                                            <Setter TargetName="MetricPart" Property="Visibility" Value="Collapsed" />
-                                            <Setter TargetName="TextPart" Property="Visibility" Value="Collapsed" />
-                                            <Setter TargetName="MediaPart" Property="Visibility" Value="Collapsed" />
-                                            <Setter TargetName="IconPart" Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding KindKey}" Value="Separator">
-                                            <Setter TargetName="IconPart" Property="Visibility" Value="Collapsed" />
-                                            <Setter TargetName="SeparatorPart" Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                                                <StackPanel x:Name="TextPart" Orientation="Horizontal"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="Collapsed">
+                                                    <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons"
+                                                               FontSize="12.5"
+                                                               Foreground="{DynamicResource C.TextMuted}"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding PrimaryText}" FontSize="11"
+                                                               Margin="6,0,0,0"
+                                                               Foreground="{DynamicResource C.Text}"
+                                                               VerticalAlignment="Center" MaxWidth="110"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+
+                                                <StackPanel x:Name="MediaPart" Orientation="Horizontal"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="Collapsed">
+                                                    <Border Width="26" Height="26" CornerRadius="13"
+                                                            Background="{DynamicResource C.PrimaryContainer}">
+                                                        <TextBlock Text="{Binding MediaGlyph}"
+                                                                   FontFamily="Segoe Fluent Icons" FontSize="11"
+                                                                   Foreground="{DynamicResource C.OnPrimaryContainer}"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <StackPanel Margin="8,0,2,0" VerticalAlignment="Center"
+                                                                Visibility="{Binding MediaTextVisibility}">
+                                                        <TextBlock Text="{Binding MediaTitle}" FontSize="11"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource C.Text}"
+                                                                   MaxWidth="190" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding MediaArtist}" FontSize="9"
+                                                                   Foreground="{DynamicResource C.TextMuted}"
+                                                                   MaxWidth="190" TextTrimming="CharacterEllipsis"
+                                                                   Visibility="{Binding HasMediaArtist, Converter={StaticResource BoolVis}}" />
+                                                    </StackPanel>
+                                                </StackPanel>
+
+                                                <TextBlock x:Name="IconPart" Text="{Binding Glyph}"
+                                                           FontFamily="Segoe Fluent Icons" FontSize="14"
+                                                           Foreground="{DynamicResource C.TextMuted}"
+                                                           VerticalAlignment="Center"
+                                                           Visibility="Collapsed" />
+                                            </Grid>
+                                        </Button>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding KindKey}" Value="Clock">
+                                                <Setter TargetName="ClockPart" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding KindKey}" Value="Metric">
+                                                <Setter TargetName="MetricPart" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding KindKey}" Value="Text">
+                                                <Setter TargetName="TextPart" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding KindKey}" Value="Icon">
+                                                <Setter TargetName="IconPart" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding KindKey}" Value="Media">
+                                                <Setter TargetName="MediaPart" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding KindKey}" Value="Separator">
+                                                <Setter TargetName="SeparatorPart" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsIconMode}" Value="True">
+                                                <Setter TargetName="ClockPart" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="MetricPart" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="TextPart" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="MediaPart" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="IconPart" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding KindKey}" Value="Separator">
+                                                <Setter TargetName="IconPart" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="SeparatorPart" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </ScrollViewer>
                     </StackPanel>
 
                     <StackPanel x:Name="ActionsZone" Orientation="Horizontal" VerticalAlignment="Center">
-
-                        <!-- Pulsanti scelti in Studio: ogni voce del catalogo
-                             apre un pannello Nebula, una funzione di Windows o
-                             un widget, senza aggiungere altre zone alla barra. -->
                         <ItemsControl x:Name="DockButtonsList" ItemsSource="{Binding DockButtons}"
                                       VerticalAlignment="Center"
                                       Visibility="{Binding DockButtonsVisibility}">
@@ -457,27 +427,31 @@
                                 ToolTip="Raggruppa finestre in schede"
                                 AutomationProperties.Name="Schede"
                                 Visibility="{Binding Settings.EnableTabs, Converter={StaticResource BoolVis}}">
-                            <Grid Width="16" Height="16">
+                            <Grid Width="17" Height="17">
                                 <Border Width="11" Height="9" CornerRadius="3"
-                                        BorderBrush="{DynamicResource C.TextMuted}" BorderThickness="1.3"
+                                        BorderBrush="{DynamicResource C.TextMuted}" BorderThickness="1.4"
                                         HorizontalAlignment="Left" VerticalAlignment="Bottom" />
                                 <Border Width="11" Height="9" CornerRadius="3"
-                                        Background="{DynamicResource C.TooltipBg}"
-                                        BorderBrush="{DynamicResource C.Accent}" BorderThickness="1.3"
+                                        Background="{DynamicResource C.SurfaceHigh}"
+                                        BorderBrush="{DynamicResource C.Accent}" BorderThickness="1.4"
                                         HorizontalAlignment="Right" VerticalAlignment="Top" />
                             </Grid>
                         </Button>
 
+                        <!-- Campo di ricerca: superficie piena, non una pillola di vetro. -->
                         <Button Style="{StaticResource DockIconButton}" Click="OnSearchClick"
-                                Width="Auto" MinWidth="118" Height="{Binding ActionButtonSize}" Margin="2,0,4,0" Padding="10,0"
+                                Width="Auto" MinWidth="{Binding SearchButtonMinWidth}"
+                                Height="{Binding ActionButtonSize}" Margin="3,0,3,0" Padding="10,0"
+                                Background="{DynamicResource C.SurfaceLow}"
+                                BorderBrush="{DynamicResource C.OutlineVariant}" BorderThickness="1"
                                 HorizontalContentAlignment="Left"
                                 ToolTip="Cerca, calcola o chiedi  ·  Ctrl+Alt+Spazio"
                                 AutomationProperties.Name="Ricerca intelligente"
                                 Visibility="{Binding Settings.ShowSearch, Converter={StaticResource BoolVis}}">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons" FontSize="12"
+                                <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons" FontSize="12.5"
                                            VerticalAlignment="Center" />
-                                <TextBlock Text="Cerca o chiedi…" FontSize="10.5" Margin="6,0,2,0"
+                                <TextBlock Text="Cerca o chiedi…" FontSize="11" Margin="7,0,2,0"
                                            VerticalAlignment="Center"
                                            Foreground="{DynamicResource C.TextMuted}" />
                             </StackPanel>
@@ -518,12 +492,10 @@
                             <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons" FontSize="15" />
                         </Button>
 
-                        <!-- Area di notifica nativa: le icone che le applicazioni
-                             registrano sulla taskbar arrivano all'host Shell_TrayWnd
-                             di Nebula e si mostrano qui, con clic e menu dell'app. -->
+                        <!-- Area di notifica nativa ospitata da Nebula. -->
                         <StackPanel x:Name="TrayZone" Orientation="Horizontal" VerticalAlignment="Center"
-                                    Margin="3,0,0,0" Visibility="{Binding TrayZoneVisibility}">
-                            <Border Width="1" Height="{Binding SeparatorHeight}" Margin="2,0,4,0"
+                                    Margin="4,0,0,0" Visibility="{Binding TrayZoneVisibility}">
+                            <Border Width="1" Height="{Binding SeparatorHeight}" Margin="2,0,5,0"
                                     VerticalAlignment="Center" Background="{DynamicResource C.Separator}" />
                             <ItemsControl x:Name="TrayIconsList" ItemsSource="{Binding TrayIcons}"
                                           VerticalAlignment="Center">
@@ -558,11 +530,15 @@
             </Grid>
         </Border>
 
-        <!-- Pannello delle icone non promosse nella barra (chevron). -->
+        <!-- Icone non promosse nella barra (chevron). -->
         <Popup x:Name="TrayOverflowPopup" StaysOpen="False" AllowsTransparency="True"
                PopupAnimation="Fade" Placement="Top">
-            <Border Background="{DynamicResource C.TooltipBg}" BorderBrush="{DynamicResource C.StrokeSoft}"
-                    BorderThickness="1" CornerRadius="12" Padding="6" Margin="8">
+            <Border Background="{DynamicResource C.SurfaceHigh}" BorderBrush="{DynamicResource C.OutlineVariant}"
+                    BorderThickness="1" CornerRadius="14" Padding="6" Margin="8">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="22" ShadowDepth="6" Direction="270"
+                                      Opacity="0.30" Color="Black" RenderingBias="Performance" />
+                </Border.Effect>
                 <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding TrayOverflowIcons}">
@@ -574,17 +550,17 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Button Click="OnTrayIconClick" MouseRightButtonUp="OnTrayIconRightClick"
-                                        Background="Transparent" BorderThickness="0" Padding="8,6" Cursor="Hand"
+                                        Background="Transparent" BorderThickness="0" Padding="9,7" Cursor="Hand"
                                         ToolTip="{Binding Tooltip}" AutomationProperties.Name="{Binding Tooltip}">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
-                                            <Border x:Name="Bg" Background="Transparent" CornerRadius="8"
+                                            <Border x:Name="Bg" Background="Transparent" CornerRadius="9"
                                                     Padding="{TemplateBinding Padding}">
                                                 <ContentPresenter />
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Bg" Property="Background" Value="{DynamicResource C.ItemHover}" />
+                                                    <Setter TargetName="Bg" Property="Background" Value="{DynamicResource C.Hover}" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -592,7 +568,7 @@
                                     <StackPanel Orientation="Horizontal">
                                         <Image Source="{Binding Icon}" Width="20" Height="20"
                                                RenderOptions.BitmapScalingMode="HighQuality" />
-                                        <TextBlock Text="{Binding Tooltip}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                        <TextBlock Text="{Binding Tooltip}" Margin="9,0,0,0" VerticalAlignment="Center"
                                                    MaxWidth="220" TextTrimming="CharacterEllipsis" FontSize="12"
                                                    Foreground="{DynamicResource C.Text}" />
                                     </StackPanel>

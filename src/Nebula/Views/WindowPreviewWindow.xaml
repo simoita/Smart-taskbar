@@ -5,14 +5,16 @@
         Background="Transparent" ShowInTaskbar="False" ShowActivated="False"
         Topmost="True" ResizeMode="NoResize"
         WindowStartupLocation="Manual" UseLayoutRounding="True" SnapsToDevicePixels="True"
-        FontFamily="Segoe UI Variable Text, Segoe UI">
+        FontFamily="{DynamicResource S.FontFamily}">
 
-    <Border x:Name="Card" Margin="10" Padding="8" CornerRadius="15"
-            Background="{DynamicResource C.TooltipBg}"
-            BorderBrush="{DynamicResource C.DockStroke}" BorderThickness="1">
+    <!-- Anteprime delle finestre raggruppate: scheda 184 di larghezza, anteprima
+         102 alta con raggio 8. Larghezza totale = 190 × n + 60 (WindowPreviewWindow.xaml.cs). -->
+    <Border x:Name="Card" Margin="10" Padding="8" CornerRadius="16"
+            Background="{DynamicResource C.SurfaceHigh}"
+            BorderBrush="{DynamicResource C.OutlineVariant}" BorderThickness="1">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="26" ShadowDepth="6" Direction="270"
-                              Opacity="0.45" Color="#000000" RenderingBias="Performance" />
+            <DropShadowEffect BlurRadius="24" ShadowDepth="6" Direction="270"
+                              Opacity="0.30" Color="Black" RenderingBias="Performance" />
         </Border.Effect>
 
         <ItemsControl x:Name="CardList">
@@ -23,17 +25,31 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Border Width="184" Margin="3" Padding="7" CornerRadius="11"
-                            Background="{DynamicResource C.Hover}" Cursor="Hand"
+                    <Border Margin="3" Padding="7" CornerRadius="12" Cursor="Hand"
                             Tag="{Binding}" MouseLeftButtonUp="OnItemClick"
                             ToolTip="{Binding Title}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="BorderBrush" Value="Transparent" />
+                                <Setter Property="BorderThickness" Value="1" />
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource C.SurfaceLow}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource C.OutlineVariant}" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
                         <StackPanel>
-                            <Border Height="102" CornerRadius="7" Background="#1A000000"
+                            <Border Height="102" CornerRadius="8"
+                                    Background="{DynamicResource C.SurfaceLow}"
+                                    BorderBrush="{DynamicResource C.OutlineVariant}" BorderThickness="1"
                                     ClipToBounds="True">
-                                <Grid>
-                                    <Border Background="{DynamicResource C.Card}" />
+                                <Grid Margin="1">
+                                    <Border CornerRadius="7" Background="{DynamicResource C.SurfaceContainer}" />
                                     <TextBlock Text="{Binding Glyph}"
-                                               FontFamily="Segoe Fluent Icons" FontSize="24"
+                                               FontFamily="Segoe Fluent Icons" FontSize="22"
                                                Foreground="{DynamicResource C.TextFaint}"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     <Image Source="{Binding Thumbnail}" Stretch="Uniform"
@@ -41,7 +57,7 @@
                                 </Grid>
                             </Border>
 
-                            <Grid Margin="2,7,2,0">
+                            <Grid Margin="2,8,2,1">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
@@ -49,7 +65,7 @@
                                 <Image Source="{Binding Icon}" Width="15" Height="15"
                                        VerticalAlignment="Center"
                                        RenderOptions.BitmapScalingMode="HighQuality" />
-                                <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="10.5"
+                                <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="11"
                                            Margin="6,0,0,0" VerticalAlignment="Center"
                                            Foreground="{DynamicResource C.Text}"
                                            TextTrimming="CharacterEllipsis" />

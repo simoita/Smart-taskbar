@@ -20,16 +20,16 @@ Le icone della dock compaiono solo se la superficie è attiva. Il menu contestua
 
 ## Preset superficie
 
-In **Studio → Stile → PRESET SUPERFICI** ci sono sei pulsanti: **Vetro**, **Minimal**, **Neon**, **Soft**, **Mono** e **Liquid**. Il preset scelto viene salvato in `SurfaceStyle` e applicato dal vivo alle tre superfici, anche se sono già aperte. Le schede non vengono ridisegnate da questi pulsanti; lo stile delle schede resta indipendente.
+In **Studio → Stile → PRESET SUPERFICI** ci sono sei pulsanti: **Vetro**, **Minimal**, **Netto**, **Soft**, **Mono** e **Materiale** (gli id salvati restano `glass`, `minimal`, `neon`, `soft`, `mono`, `liquid`). Il preset scelto viene salvato in `SurfaceStyle` e applicato dal vivo alle tre superfici, anche se sono già aperte. Le schede non vengono ridisegnate da questi pulsanti; lo stile delle schede resta indipendente. Tutti i preset usano superfici piene, contorni neutri a filo e nessun alone: cambiano raggio, densità e profondità. Dettagli e scala completa in [design-materiale.md](design-materiale.md).
 
 | Preset | Card / interna | Risultato / controllo | Slider | Tipografia |
 | --- | --- | --- | --- | --- |
-| Vetro | 20 / 13 px | 11 / 10 px | 4 px, pomello 17 px | variable, titoli semibold |
-| Minimal | 10 / 8 px | 6 / 6 px | 3 px, pomello 13 px | Segoe UI, titoli semibold |
-| Neon | 16 / 10 px | 9 / 8 px | 5 px, pomello 18 px | variable, titoli bold |
-| Soft | 26 / 18 px | 22 / 12 px | 5 px, pomello 19 px | variable, titoli semibold |
-| Mono | 6 / 4 px | 16 / 3 px | 3 px, pomello 14 px | Segoe UI, titoli semibold |
-| Liquid | 24 / 18 px | 14 / 12 px | 5 px, pomello 18 px | variable, titoli semibold |
+| Vetro | 20 / 14 px | 10 / 10 px | 4 px, pomello 16 px | variable, titoli semibold |
+| Minimal | 14 / 10 px | 8 / 8 px | 3 px, pomello 14 px | variable, titoli semibold |
+| Netto | 16 / 12 px | 10 / 10 px | 4 px, pomello 16 px | variable, titoli bold |
+| Soft | 24 / 16 px | 12 / 12 px | 5 px, pomello 18 px | variable, titoli semibold |
+| Mono | 10 / 8 px | 6 / 6 px | 3 px, pomello 14 px | variable, titoli semibold |
+| Materiale | 24 / 16 px | 12 / 12 px | 4 px, pomello 18 px | variable, titoli semibold |
 
 Il preset cambia anche sfondo, bordo, padding, spessore del bordo e peso del titolo. Widget, controlli rapidi e ricerca usano le stesse risorse dinamiche `S.*`: non serve riaprirli. La tabella qui sopra descrive i valori impostati da `ThemeEngine.ApplySurfaceResources`; le famiglie e le dimensioni dei font sono risorse dinamiche, non valori duplicati nelle singole viste.
 

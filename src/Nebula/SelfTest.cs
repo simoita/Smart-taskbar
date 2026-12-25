@@ -647,11 +647,14 @@ public partial class App
             island.UpdateLayout();
 
             double compactWidth = island.CapsuleWidth;
+            // Sistema Materiale: compatta 256×44 (×1,1 di scala = 281,6) ed
+            // espansa 448 di larghezza (×1,1 = 492,8); lo sfondo è la lastra del
+            // tema (piena o a gradiente tonale).
             bool islandStyleApplied = island.AppliedStyleKey == "pill" &&
                                       island.CapsuleBackground is not null &&
                                       island.CapsuleCornerRadius > 0 &&
-                                      Math.Abs(island.CompactWidth - 275) < 1.0 &&
-                                      Math.Abs(island.ExpandedWidth - 484) < 1.0;
+                                      Math.Abs(island.CompactWidth - 256 * 1.1) < 1.0 &&
+                                      Math.Abs(island.ExpandedWidth - 448 * 1.1) < 1.0;
             Capture(island.Capsule, Path.Combine(outputDir, "island-compact.png"));
 
             island.ExpandForTest();

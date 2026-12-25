@@ -41,8 +41,8 @@ internal static class TextureFactory
                 state ^= state >> 17;
                 state ^= state << 5;
 
-                // Micro-grana: prevalentemente chiara sul vetro scuro e
-                // scura su quello chiaro, con qualche punto di contrasto.
+                // Micro-grana satinata: alpha 1–10, circa la metà della grana
+                // precedente, così la lastra resta pulita anche da vicino.
                 bool bright = (state & 7) != 0;
                 byte alpha;
                 byte value;
@@ -51,12 +51,12 @@ internal static class TextureFactory
                     if (bright)
                     {
                         value = 0;
-                        alpha = (byte)(2 + ((state >> 8) & 0x0B));
+                        alpha = (byte)(1 + ((state >> 8) & 0x05));
                     }
                     else
                     {
                         value = 255;
-                        alpha = (byte)(2 + ((state >> 8) & 0x0D));
+                        alpha = (byte)(1 + ((state >> 8) & 0x07));
                     }
                 }
                 else
@@ -64,12 +64,12 @@ internal static class TextureFactory
                     if (bright)
                     {
                         value = 255;
-                        alpha = (byte)(2 + ((state >> 8) & 0x11));
+                        alpha = (byte)(1 + ((state >> 8) & 0x07));
                     }
                     else
                     {
                         value = 0;
-                        alpha = (byte)(3 + ((state >> 8) & 0x13));
+                        alpha = (byte)(2 + ((state >> 8) & 0x09));
                     }
                 }
 

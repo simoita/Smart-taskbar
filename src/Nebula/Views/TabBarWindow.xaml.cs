@@ -167,12 +167,15 @@ public partial class TabBarWindow : Window
     private void ApplyStyle()
     {
         string style = _settings.TabsStyle;
-        Bar.Background = FindBrush("C.TooltipBg", Brushes.Black);
-        Bar.BorderBrush = FindBrush("C.DockStroke", Brushes.White);
+        // Materiale: la barra è una superficie piena del tema, con un bordo a
+        // filo neutro. Lo stile cambia tono e raggio, non aggiunge bagliori.
+        Bar.Background = FindBrush("C.SurfaceHigh", Brushes.Black);
+        Bar.BorderBrush = FindBrush("C.StrokeSoft", Brushes.White);
 
         switch (style)
         {
             case "minimal":
+                Bar.Background = FindBrush("C.SurfaceLow", Brushes.Black);
                 break;
 
             case "neon":
@@ -181,11 +184,13 @@ public partial class TabBarWindow : Window
                 break;
 
             case "soft":
-                Bar.BorderBrush = FindBrush("C.AccentFaint", Brushes.MediumPurple);
+                Bar.Background = FindBrush("C.SurfaceHigh", Brushes.Black);
                 break;
 
+            case "glass":
             case "liquid":
-                Bar.Background = FindBrush("C.DockGlass", Brushes.Black);
+                Bar.Background = FindBrush("C.DockShell", Brushes.Black);
+                Bar.BorderBrush = FindBrush("C.Stroke", Brushes.Gray);
                 break;
 
             case "mono":
@@ -207,16 +212,18 @@ public partial class TabBarWindow : Window
         if (Bar is null)
             return;
 
+        // Sopra la finestra: 10 px in alto (come gli angoli di Windows 11)
+        // quando la finestra non è ingrandita; 0 da ingrandita. Staccata: 16 px.
         CornerRadius radius;
         if (_coverMode)
         {
             radius = !_zoomedMode && Environment.OSVersion.Version.Build >= 22000
-                ? new CornerRadius(8, 8, 0, 0)
+                ? new CornerRadius(10, 10, 0, 0)
                 : new CornerRadius(0);
         }
         else
         {
-            radius = new CornerRadius(14);
+            radius = new CornerRadius(16);
         }
 
         Bar.CornerRadius = radius;

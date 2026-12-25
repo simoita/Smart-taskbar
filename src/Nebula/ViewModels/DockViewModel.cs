@@ -178,7 +178,12 @@ public sealed class DockViewModel : ObservableObject
         }
     }
 
-    public Visibility BackdropVisibility => _backdrop is null ? Visibility.Collapsed : Visibility.Visible;
+    /// <summary>Lo sfondo del desktop traspare solo nella finitura Vetro: la lastra materiale è piena.</summary>
+    public Visibility BackdropVisibility =>
+        _backdrop is not null && DockFinish == "glass" ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility TintVisibility =>
+        DockFinish == "glass" ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>studio, glass, flat or outline.</summary>
     public string DockFinish =>
@@ -257,19 +262,26 @@ public sealed class DockViewModel : ObservableObject
         ? Visibility.Visible
         : Visibility.Collapsed;
 
-    // One metric set for the bar *and* for the dockbar docked inside it. Every
-    // value is rounded: a fractional box, radius or border is what made the
-    // edges look chewed at some sizes.
+    // Scala delle misure della barra (DIP), studiata perché ogni valore resti
+    // intero:
+    //   altezza barra 44–92 (predefinita 62)
+    //   slot icona   = icona + 12, tra 32 e altezza - 6   → 42 con icona 30
+    //   corsia indicatore = 5, icona utile = slot - 7     → 30
+    //   raggio slot  = 28% dello slot, max 12             → 12
+    //   pulsante azione = 78% dello slot, 28–34           → 33
+    //   area Start   = 40% dello slot, 14–18              → 17
+    // Tutti i valori sono arrotondati: un bordo o un raggio frazionario si
+    // legge come un bordo sporco a certe scale DPI.
     public double ItemSize =>
-        Math.Round(Math.Clamp(Settings.IconSize + 10, 28, Math.Max(28, Settings.DockHeight - 6)));
+        Math.Round(Math.Clamp(Settings.IconSize + 12, 32, Math.Max(32, Settings.DockHeight - 6)));
 
-    /// <summary>Lane under the icons that hosts the open/minimized indicator.</summary>
+    /// <summary>Corsia sotto le icone che ospita l'indicatore di stato.</summary>
     public double IndicatorLane => 5;
     public GridLength IndicatorLaneLength => new(IndicatorLane);
 
-    // The glyph always leaves the indicator lane and a 2 px gap inside its own
-    // slot. Before this a 36 px icon in a 44 px bar covered the indicator and
-    // touched the neighbouring icon.
+    // Il glifo lascia sempre la corsia dell'indicatore e 2 px di margine nel
+    // proprio slot, così un'icona da 36 px non copre l'indicatore né tocca la
+    // vicina.
     public double IconSize =>
         Math.Round(Math.Min(Settings.IconSize, Math.Max(16, ItemSize - IndicatorLane - 2)));
 
@@ -282,25 +294,30 @@ public sealed class DockViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// Raggio della lastra. Una taskbar a tutta larghezza usa gli angoli di
+    /// Windows 11 (16 px, 18 con le finiture semplici); una dock flottante
+    /// segue il cursore "Angoli" scelto dall'utente, senza mai superare metà
+    /// altezza (una pillola degenere) né un massimo di 30 px.
+    /// </summary>
     public double ShellRadiusValue
     {
         get
         {
-            // The acrylic bar is clipped by the window itself: a rounded shell
-            // inside a square window would show the backdrop at the corners.
+            // La barra acrilica è ritagliata dalla finestra stessa: un guscio
+            // arrotondato dentro una finestra quadrata mostrerebbe lo sfondo.
             if (Settings.DockSystemMaterial && Settings.TaskbarFullWidth && SystemMaterial.IsSupported)
                 return 0;
 
-            double radius = Math.Min(
-                Settings.CornerRadius * Theme.Preset.RadiusBias + 8,
-                Settings.DockHeight / 2 + 4);
-
-            // A full-width taskbar reads better with Windows 11-like corners
-            // instead of becoming one giant pill.
+            double radius;
             if (Settings.ReplaceWindowsTaskbar && Settings.TaskbarFullWidth)
-                radius = Math.Min(radius, Settings.DockFinish == "studio" ? 16 : 18);
+                radius = Settings.DockFinish == "studio" ? 16 : 18;
+            else
+                radius = Math.Min(
+                    Settings.CornerRadius * Theme.Preset.RadiusBias,
+                    Settings.DockHeight / 2.0);
 
-            return Math.Round(Math.Clamp(radius, 6, 42));
+            return Math.Round(Math.Clamp(radius, 8, 30));
         }
     }
 
@@ -318,53 +335,63 @@ public sealed class DockViewModel : ObservableObject
         !Settings.DockOnTop &&
         Settings.EdgeMargin <= 0.5;
 
-    /// <summary>Angoli della barra: arrotondati in alto, squadrati sul bordo schermo.</summary>
+    /// <summary>Stessa regola sul bordo superiore quando la barra è in alto.</summary>
+    public bool IsFlushTop =>
+        Settings.ReplaceWindowsTaskbar &&
+        Settings.TaskbarFullWidth &&
+        Settings.DockOnTop &&
+        Settings.EdgeMargin <= 0.5;
+
+    /// <summary>Angoli della barra: arrotondati verso il desktop, squadrati sul bordo schermo.</summary>
     public CornerRadius ShellCornerRadius => IsFlushTaskbar
         ? new CornerRadius(ShellRadiusValue, ShellRadiusValue, 0, 0)
-        : new CornerRadius(ShellRadiusValue);
+        : IsFlushTop
+            ? new CornerRadius(0, 0, ShellRadiusValue, ShellRadiusValue)
+            : new CornerRadius(ShellRadiusValue);
 
-    /// <summary>Concentric radius for anything painted just inside the 1 px stroke.</summary>
-    public CornerRadius InnerRadius => IsFlushTaskbar
-        ? new CornerRadius(Math.Max(0, ShellRadiusValue - 1), Math.Max(0, ShellRadiusValue - 1), 0, 0)
-        : new CornerRadius(Math.Max(0, ShellRadiusValue - 1));
+    /// <summary>Raggio concentrico per tutto ciò che sta dentro il bordo da 1 px.</summary>
+    public CornerRadius InnerRadius => new(Math.Max(0, ShellRadiusValue - 1));
 
-    /// <summary>Il bisello inferiore disegnerebbe una riga sul bordo dello schermo.</summary>
+    /// <summary>Il bisello disegnerebbe una riga sul bordo dello schermo.</summary>
     public Visibility ChromeBottomLineVisibility =>
-        IsFlushTaskbar ? Visibility.Collapsed : Visibility.Visible;
+        IsFlushTaskbar || IsFlushTop ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>
     /// Gutter between the shell edge and the first control. It follows the
     /// corner, so a bar with wide corners never shows icons squeezed into them.
     /// </summary>
-    public double ShellInset => Math.Round(Math.Clamp(ShellRadiusValue * 0.45, 6, 10));
+    public double ShellInset => Math.Round(Math.Clamp(ShellRadiusValue * 0.40, 8, 12));
     public Thickness ZoneHostMargin => new(ShellInset, 0, ShellInset, 0);
 
-    public double ItemRadiusValue => Math.Round(Math.Min(ItemSize / 3.4, 16));
+    public double ItemRadiusValue => Math.Round(Math.Min(ItemSize * 0.28, 12));
     public CornerRadius ItemRadius => new(ItemRadiusValue);
 
-    public double SeparatorHeight => Math.Round(Math.Clamp(ItemSize * 0.55, 16, 28));
+    public double SeparatorHeight => Math.Round(Math.Clamp(ItemSize * 0.50, 18, 28));
 
     public Thickness SeparatorMargin
     {
         get
         {
-            double side = Math.Round(Math.Clamp(Settings.ItemSpacing + 4, 6, 12));
+            double side = Math.Round(Math.Clamp(Settings.ItemSpacing + 5, 6, 12));
             return new Thickness(side, 0, side, 0);
         }
     }
 
-    public double ActionButtonSize => Math.Round(Math.Clamp(ItemSize * 0.8, 26, 34));
-    public double StartGlyphSize => Math.Round(Math.Clamp(ItemSize * 0.42, 14, 20));
+    public double ActionButtonSize => Math.Round(Math.Clamp(ItemSize * 0.78, 28, 34));
+    public double StartGlyphSize => Math.Round(Math.Clamp(ItemSize * 0.40, 14, 18));
 
-    // The dockbar docked in the bar is sized by the same metrics: it becomes the
-    // icon row itself instead of a shorter pill with its own proportions.
-    public double CapsuleHeight => Math.Max(26, Math.Round(ItemSize));
+    /// <summary>Larghezza del campo "Cerca o chiedi" nella zona azioni.</summary>
+    public double SearchButtonMinWidth => Math.Round(Math.Clamp(ActionButtonSize * 4.6, 140, 164));
+
+    // La dockbar agganciata nella barra usa le stesse misure: diventa la riga
+    // delle icone stessa, non una pillola più corta con proporzioni proprie.
+    public double CapsuleHeight => Math.Max(28, Math.Round(ItemSize));
 
     public double CapsuleCompactWidth =>
-        Math.Max(200, Math.Round(208 * Math.Clamp(Settings.IslandScale, 0.8, 1.3)));
+        Math.Max(208, Math.Round(212 * Math.Clamp(Settings.IslandScale, 0.8, 1.3)));
 
     public double CapsuleRadiusValue =>
-        Math.Round(Math.Min(ItemRadiusValue + 2, CapsuleHeight / 2));
+        Math.Round(Math.Min(ItemRadiusValue, CapsuleHeight / 2));
 
     public bool ShowPinned => Settings.ShowPinned;
     public bool ShowRunning => Settings.ShowRunning;
@@ -377,6 +404,8 @@ public sealed class DockViewModel : ObservableObject
         StrokeBrush = Theme.DockStrokeBrush;
         GlowBrush = Theme.GlowBrush;
         OnPropertyChanged(nameof(FlatFillBrush));
+        OnPropertyChanged(nameof(BackdropVisibility));
+        OnPropertyChanged(nameof(TintVisibility));
         RaiseBarMetrics();
         if (_lastAspect > 0.1)
             Backdrop = BackdropFactory.Get(_lastAspect);
@@ -392,6 +421,7 @@ public sealed class DockViewModel : ObservableObject
         OnPropertyChanged(nameof(ShellRadiusValue));
         OnPropertyChanged(nameof(ShellRadius));
         OnPropertyChanged(nameof(IsFlushTaskbar));
+        OnPropertyChanged(nameof(IsFlushTop));
         OnPropertyChanged(nameof(ShellCornerRadius));
         OnPropertyChanged(nameof(InnerRadius));
         OnPropertyChanged(nameof(ChromeBottomLineVisibility));
@@ -407,6 +437,7 @@ public sealed class DockViewModel : ObservableObject
         OnPropertyChanged(nameof(SeparatorHeight));
         OnPropertyChanged(nameof(SeparatorMargin));
         OnPropertyChanged(nameof(ActionButtonSize));
+        OnPropertyChanged(nameof(SearchButtonMinWidth));
         OnPropertyChanged(nameof(StartGlyphSize));
         OnPropertyChanged(nameof(CapsuleHeight));
         OnPropertyChanged(nameof(CapsuleCompactWidth));
@@ -881,6 +912,8 @@ public sealed class DockViewModel : ObservableObject
         OnPropertyChanged(nameof(ChromeSheenVisibility));
         OnPropertyChanged(nameof(ChromeMaterialVisibility));
         OnPropertyChanged(nameof(ChromeBorderVisibility));
+        OnPropertyChanged(nameof(BackdropVisibility));
+        OnPropertyChanged(nameof(TintVisibility));
     }
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
@@ -902,6 +935,7 @@ public sealed class DockViewModel : ObservableObject
                 RaiseBarMetrics();
                 OnPropertyChanged(nameof(IslandInBar));
                 OnPropertyChanged(nameof(IslandSlotVisibility));
+                RefreshFinish();
                 break;
             case nameof(AppSettings.IslandPlacement):
             case nameof(AppSettings.ShowIsland):
