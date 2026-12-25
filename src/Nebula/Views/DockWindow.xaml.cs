@@ -79,6 +79,9 @@ public partial class DockWindow : Window
     private DockItemViewModel? _itemDragSource;
     private bool _itemDragging;
     private bool _suppressItemClick;
+    private string? _lastTrayClickId;
+    private long _lastTrayClickTick;
+    private long _trayOverflowClosedTick;
 
     // Hover preview of every window of a group, like the Windows taskbar.
     private readonly DispatcherTimer _previewShowTimer;
@@ -101,6 +104,8 @@ public partial class DockWindow : Window
 
         InitializeComponent();
         DataContext = vm;
+        TrayOverflowPopup.DataContext = vm;
+        TrayOverflowPopup.Closed += (_, _) => _trayOverflowClosedTick = Environment.TickCount64;
 
         // Mai lasciare che Windows scelga la posizione predefinita (spesso al
         // centro): la barra parte sul bordo dello schermo prima ancora del
@@ -162,9 +167,11 @@ public partial class DockWindow : Window
             _appBar.Dispose();
             _vm.Settings.PropertyChanged -= OnSettingsChanged;
             _vm.ItemsChanged -= OnDockItemsChanged;
+            _vm.TrayIconsChanged -= OnTrayIconsChanged;
         };
         _vm.Settings.PropertyChanged += OnSettingsChanged;
         _vm.ItemsChanged += OnDockItemsChanged;
+        _vm.TrayIconsChanged += OnTrayIconsChanged;
 
         _backdropTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
         _backdropTimer.Tick += (_, _) =>
@@ -858,7 +865,8 @@ public partial class DockWindow : Window
                             settings.TaskbarWidgets is { Count: > 0 },
                 _ => settings.DockActionsZone &&
                      (settings.EnableTabs || settings.ShowSearch || settings.ShowWidgets ||
-                      settings.ShowQuickControls || settings.ShowSettingsButton)
+                      settings.ShowQuickControls || settings.ShowSettingsButton ||
+                      (settings.ReplaceWindowsTaskbar && _vm.HasTrayIcons))
             };
 
             FrameworkElement zone = zones[key];
@@ -1718,6 +1726,65 @@ public partial class DockWindow : Window
 
         viewer.ScrollToHorizontalOffset(viewer.HorizontalOffset - e.Delta);
         e.Handled = true;
+    }
+
+    private void OnTrayIconsChanged()
+    {
+        if (TrayOverflowPopup.IsOpen && _vm.TrayOverflowIcons.Count == 0)
+            TrayOverflowPopup.IsOpen = false;
+        ApplyZoneLayout();
+        Dispatcher.InvokeAsync(Reposition, DispatcherPriority.Background);
+    }
+
+    private void OnTrayIconClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: TrayIconViewModel icon })
+            ActivateTrayIcon(icon, TrayClickKind.Left);
+    }
+
+    private void OnTrayIconRightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: TrayIconViewModel icon })
+            ActivateTrayIcon(icon, TrayClickKind.Right);
+        e.Handled = true;
+    }
+
+    private void ActivateTrayIcon(TrayIconViewModel icon, TrayClickKind click)
+    {
+        if (click == TrayClickKind.Left)
+        {
+            long now = Environment.TickCount64;
+            int doubleClickMs = System.Windows.Forms.SystemInformation.DoubleClickTime;
+            if (string.Equals(_lastTrayClickId, icon.Id, StringComparison.Ordinal) &&
+                now - _lastTrayClickTick <= doubleClickMs)
+            {
+                click = TrayClickKind.DoubleClick;
+                _lastTrayClickId = null;
+            }
+            else
+            {
+                _lastTrayClickId = icon.Id;
+                _lastTrayClickTick = now;
+            }
+        }
+        else
+        {
+            _lastTrayClickId = null;
+        }
+
+        TrayOverflowPopup.IsOpen = false;
+        App.Instance?.TrayHost?.Activate(icon.Id, click);
+    }
+
+    private void OnTrayOverflowClick(object sender, RoutedEventArgs e)
+    {
+        // StaysOpen=False closes the popup on the same click that reaches the
+        // chevron: ignore that close so the click only opens the panel.
+        if (Environment.TickCount64 - _trayOverflowClosedTick < 250)
+            return;
+
+        TrayOverflowPopup.PlacementTarget = TrayOverflowButton;
+        TrayOverflowPopup.IsOpen = true;
     }
 
     private static void OpenShellTarget(string target) =>

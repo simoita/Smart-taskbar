@@ -56,6 +56,7 @@ public partial class App : Application
     public ActivityCenter Activities { get; private set; } = null!;
     public FileShelf Shelf { get; private set; } = null!;
     public NativeTaskbarController Taskbar { get; private set; } = null!;
+    public TaskbarTrayHost TrayHost { get; private set; } = null!;
     public TabGroupService Tabs => _tabs!;
 
     /// <summary>Every bar currently on screen: the selected monitor plus the others.</summary>
@@ -233,6 +234,8 @@ public partial class App : Application
         Taskbar = new NativeTaskbarController();
         Taskbar.ProtectionLost += OnTaskbarProtectionLost;
         Dock = new DockViewModel(_store.Settings, Theme, Tracker, Monitor);
+        TrayHost = new TaskbarTrayHost();
+        TrayHost.IconsChanged += icons => Dock.UpdateTrayIcons(icons);
         _tabs = new TabGroupService(_store.Settings);
         _tabs.GroupsChanged += SyncTabBars;
         _tabs.GroupUpdated += group =>
@@ -268,6 +271,8 @@ public partial class App : Application
 
         bool replacementApplied = Taskbar.Apply(Settings.ReplaceWindowsTaskbar);
         UpdateTaskbarGuard();
+        if (Settings.ReplaceWindowsTaskbar && replacementApplied)
+            TrayHost.Start();
 
         // A layout fault in the bar must not abort the whole app: the tray,
         // settings and (most important during an update) the startup receipt
@@ -290,6 +295,7 @@ public partial class App : Application
             {
                 _dockWindow?.HideForTaskbarRestore();
                 _dockWindow?.Close();
+                TrayHost?.Stop();
                 Taskbar.Restore();
             }
             catch (Exception cleanupError)
@@ -640,19 +646,25 @@ public partial class App : Application
 
             case nameof(AppSettings.ReplaceWindowsTaskbar):
                 if (!Settings.ReplaceWindowsTaskbar)
+                {
                     StopTaskbarRetry();
+                    // Restituisce prima le icone a Explorer, poi ripristina la barra.
+                    TrayHost?.Stop();
+                }
 
                 bool replacementApplied = Taskbar.Apply(Settings.ReplaceWindowsTaskbar);
                 UpdateTaskbarGuard();
                 if (Settings.ReplaceWindowsTaskbar && replacementApplied)
                 {
                     StopTaskbarRetry();
+                    TrayHost?.Start();
                     foreach (DockWindow dock in AllDocks)
                         dock.ShowForTaskbarReplace();
                     SyncDockWindows();
                 }
                 else
                 {
+                    TrayHost?.Stop();
                     HideDockAndPanels();
                     SyncDockWindows();
                     if (Settings.ReplaceWindowsTaskbar)
@@ -792,8 +804,14 @@ public partial class App : Application
     public void ApplyAll()
     {
         Theme.Reload();
+        if (!Settings.ReplaceWindowsTaskbar)
+            TrayHost?.Stop();
         bool replacementApplied = Taskbar.Apply(Settings.ReplaceWindowsTaskbar);
         UpdateTaskbarGuard();
+        if (Settings.ReplaceWindowsTaskbar && replacementApplied)
+            TrayHost?.Start();
+        else
+            TrayHost?.Stop();
         if (Settings.ReplaceWindowsTaskbar && !replacementApplied)
         {
             HideDockAndPanels();
@@ -1388,6 +1406,7 @@ public partial class App : Application
         }
 
         Log.Write("AppBar verification failed at startup; restoring the native taskbar and scheduling a retry.");
+        TrayHost?.Stop();
         Taskbar.Restore();
         HideDockAndPanels();
         ScheduleTaskbarRetry("startup AppBar verification");
@@ -1472,6 +1491,7 @@ public partial class App : Application
             return;
         }
 
+        TrayHost?.Start();
         foreach (DockWindow dock in AllDocks)
             dock.ShowForTaskbarReplace();
         SyncDockWindows();
@@ -1498,6 +1518,7 @@ public partial class App : Application
         }
 
         Log.Write("Taskbar replacement retry hid the shell bar but the AppBar is still missing.");
+        TrayHost?.Stop();
         Taskbar.Restore();
         HideDockAndPanels();
         if (_taskbarRetryAttempt >= TaskbarRetryLimit)
@@ -1514,6 +1535,7 @@ public partial class App : Application
     {
         StopTaskbarRetry();
         Settings.ReplaceWindowsTaskbar = false;
+        TrayHost?.Stop();
         Taskbar.Restore();
         UpdateTaskbarGuard();
         HideDockAndPanels();
@@ -1653,6 +1675,7 @@ public partial class App : Application
             Log.Write("Dock recreation failed: " + ex);
             try
             {
+                TrayHost?.Stop();
                 Taskbar.Restore();
             }
             catch (Exception restoreError)
@@ -1814,6 +1837,7 @@ public partial class App : Application
 
         _tabs?.CloseAll();
         StopTaskbarRetry();
+        TrayHost?.Stop();
         Taskbar?.Restore();
         SystemIcons?.CleanupOnExit();
         _trackerTimer?.Stop();
@@ -1858,6 +1882,8 @@ public partial class App : Application
         _taskbarGuard?.Stop();
         _taskbarRetry?.Stop();
         _tabs?.CloseAll();
+        TrayHost?.Stop();
+        TrayHost?.Dispose();
         Taskbar?.Restore();
         SystemIcons?.CleanupOnExit();
         Updates?.Dispose();
@@ -1908,6 +1934,7 @@ public partial class App : Application
     private void OnTaskbarProtectionLost()
     {
         Log.Write("Taskbar protection lost; restoring the native taskbar and scheduling a retry.");
+        TrayHost?.Stop();
         HideDockAndPanels();
         _store.SaveNow();
         _tray?.ShowBalloon("Taskbar ripristinata",

@@ -71,7 +71,7 @@ public sealed class NativeTaskbarController
         }
 
         OriginalState = GetState();
-        _shellHandle = NativeMethods.FindWindow("Shell_TrayWnd", null);
+        _shellHandle = FindPrimaryTray();
 
         if (!WritePending())
         {
@@ -127,7 +127,7 @@ public sealed class NativeTaskbarController
         // Manager, shell update, primary DPI change). The new window comes back
         // with the user's saved state, so auto-hide has to be set again before
         // it reclaims the strip our own AppBar owns.
-        IntPtr shell = NativeMethods.FindWindow("Shell_TrayWnd", null);
+        IntPtr shell = FindPrimaryTray();
         if (shell != _shellHandle)
         {
             _shellHandle = shell;
@@ -253,7 +253,7 @@ public sealed class NativeTaskbarController
         reason = "";
         try
         {
-            if (NativeMethods.FindWindow("Shell_TrayWnd", null) == IntPtr.Zero)
+            if (FindPrimaryTray() == IntPtr.Zero)
             {
                 reason = "Shell_TrayWnd non trovata (Explorer non è attivo).";
                 return false;
@@ -395,6 +395,11 @@ public sealed class NativeTaskbarController
             !string.Equals(className, "Shell_SecondaryTrayWnd", StringComparison.Ordinal))
             return;
 
+        // La finestra Shell_TrayWnd di Nebula non è la taskbar di Explorer.
+        NativeMethods.GetWindowThreadProcessId(hwnd, out uint ownerPid);
+        if (ownerPid == (uint)Environment.ProcessId)
+            return;
+
         // Prima la rendiamo trasparente e non cliccabile, poi la nascondiamo:
         // se Explorer la rimostra, resta comunque invisibile.
         GhostTray(hwnd);
@@ -486,7 +491,7 @@ public sealed class NativeTaskbarController
         return new NativeMethods.APPBARDATA
         {
             cbSize = Marshal.SizeOf<NativeMethods.APPBARDATA>(),
-            hWnd = NativeMethods.FindWindow("Shell_TrayWnd", null)
+            hWnd = FindPrimaryTray()
         };
     }
 
@@ -501,7 +506,7 @@ public sealed class NativeTaskbarController
         {
             if (primaryOnly)
             {
-                IntPtr primary = NativeMethods.FindWindow("Shell_TrayWnd", null);
+                IntPtr primary = FindPrimaryTray();
                 return primary != IntPtr.Zero && IsGhosted(primary) &&
                        !NativeMethods.IsWindowVisible(primary);
             }
@@ -526,7 +531,7 @@ public sealed class NativeTaskbarController
         {
             if (primaryOnly)
             {
-                IntPtr primary = NativeMethods.FindWindow("Shell_TrayWnd", null);
+                IntPtr primary = FindPrimaryTray();
                 if (primary == IntPtr.Zero)
                     return;
 
@@ -661,13 +666,68 @@ public sealed class NativeTaskbarController
     }
 
     /// <summary>
+    /// Finds Explorer's own primary taskbar. While Nebula hosts the taskbar its
+    /// own Shell_TrayWnd window is on top, so FindWindow would return the host
+    /// instead of the shell bar that must be hidden, verified and restored.
+    /// </summary>
+    public static IntPtr FindPrimaryTray()
+    {
+        IntPtr explorer = IntPtr.Zero;
+        IntPtr fallback = IntPtr.Zero;
+        try
+        {
+            NativeMethods.EnumWindows((hwnd, _) =>
+            {
+                var name = new StringBuilder(64);
+                if (NativeMethods.GetClassName(hwnd, name, name.Capacity) == 0 ||
+                    !string.Equals(name.ToString(), "Shell_TrayWnd", StringComparison.Ordinal))
+                    return true;
+
+                NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
+                string processName = "";
+                try
+                {
+                    using Process process = Process.GetProcessById((int)pid);
+                    processName = process.ProcessName;
+                }
+                catch
+                {
+                    // The process can disappear between enumeration and lookup.
+                }
+
+                if (processName.Equals("explorer", StringComparison.OrdinalIgnoreCase))
+                {
+                    explorer = hwnd;
+                    return false;
+                }
+
+                if (fallback == IntPtr.Zero &&
+                    pid != Environment.ProcessId &&
+                    !processName.Equals("Nebula", StringComparison.OrdinalIgnoreCase) &&
+                    !processName.Equals("Nebula.Watchdog", StringComparison.OrdinalIgnoreCase))
+                {
+                    fallback = hwnd;
+                }
+
+                return true;
+            }, IntPtr.Zero);
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Taskbar window lookup failed: " + ex.Message);
+        }
+
+        return explorer != IntPtr.Zero ? explorer : fallback;
+    }
+
+    /// <summary>
     /// Finds the primary taskbar and every secondary taskbar, so replacing the
     /// shell bar also works on multi-monitor setups.
     /// </summary>
     private static List<IntPtr> TrayWindows()
     {
         var handles = new List<IntPtr>();
-        IntPtr primary = NativeMethods.FindWindow("Shell_TrayWnd", null);
+        IntPtr primary = FindPrimaryTray();
         if (primary != IntPtr.Zero)
             handles.Add(primary);
 

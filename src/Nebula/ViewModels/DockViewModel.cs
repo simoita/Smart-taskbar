@@ -89,6 +89,55 @@ public sealed class DockViewModel : ObservableObject
     public Visibility DockButtonsVisibility =>
         DockButtons.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+    private const int MaxTrayIconsInBar = 8;
+
+    /// <summary>Notification-area icons hosted by Nebula while it replaces the taskbar.</summary>
+    public ObservableCollection<TrayIconViewModel> TrayIcons { get; } = new();
+
+    /// <summary>Icons not shown in the strip: they live behind the chevron.</summary>
+    public ObservableCollection<TrayIconViewModel> TrayOverflowIcons { get; } = new();
+
+    public bool HasTrayIcons => TrayIcons.Count > 0 || TrayOverflowIcons.Count > 0;
+
+    public Visibility TrayZoneVisibility => HasTrayIcons ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility TrayOverflowVisibility =>
+        TrayOverflowIcons.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public event Action? TrayIconsChanged;
+
+    /// <summary>
+    /// Applies the notification-area snapshot coming from the taskbar host.
+    /// Promoted icons go in the strip (at most eight); everything else with a
+    /// picture stays reachable behind the chevron, as in Windows 11.
+    /// </summary>
+    public void UpdateTrayIcons(IReadOnlyList<TrayIconSnapshot> icons)
+    {
+        Dispatcher? dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => UpdateTrayIcons(icons)));
+            return;
+        }
+
+        var visible = icons.Where(icon => !icon.Hidden && icon.Icon is not null).ToList();
+        var inBar = visible.Where(icon => icon.Promoted).Take(MaxTrayIconsInBar).ToList();
+        var inBarIds = new HashSet<string>(inBar.Select(icon => icon.Id), StringComparer.Ordinal);
+        var overflow = visible.Where(icon => !inBarIds.Contains(icon.Id)).ToList();
+
+        TrayIcons.Clear();
+        foreach (TrayIconSnapshot icon in inBar)
+            TrayIcons.Add(new TrayIconViewModel(icon.Id, icon.Tooltip, icon.Icon!));
+        TrayOverflowIcons.Clear();
+        foreach (TrayIconSnapshot icon in overflow)
+            TrayOverflowIcons.Add(new TrayIconViewModel(icon.Id, icon.Tooltip, icon.Icon!));
+
+        OnPropertyChanged(nameof(HasTrayIcons));
+        OnPropertyChanged(nameof(TrayZoneVisibility));
+        OnPropertyChanged(nameof(TrayOverflowVisibility));
+        TrayIconsChanged?.Invoke();
+    }
+
     public string TimeText
     {
         get => _timeText;
@@ -914,3 +963,18 @@ public sealed class DockViewModel : ObservableObject
 }
 
 internal sealed record PinSpec(string Path, string Name, string? Target);
+
+/// <summary>One icon of the Windows notification area shown in the bar.</summary>
+public sealed class TrayIconViewModel
+{
+    public TrayIconViewModel(string id, string tooltip, ImageSource icon)
+    {
+        Id = id;
+        Tooltip = tooltip;
+        Icon = icon;
+    }
+
+    public string Id { get; }
+    public string Tooltip { get; }
+    public ImageSource Icon { get; }
+}

@@ -4,6 +4,8 @@ Dock e pannello di personalizzazione per Windows, scritto in WPF su .NET 8. Nebu
 
 L'obiettivo di questa revisione è la sicurezza d'uso quotidiano: anche terminando Nebula forzatamente, le finestre raggruppate e la taskbar di Windows devono tornare disponibili senza rilanciare nulla.
 
+**Novità 1.19.0:** quando la barra di Nebula **sostituisce la taskbar di Windows** ora ne diventa davvero la barra nativa: Nebula ospita una propria finestra `Shell_TrayWnd` e riceve le **icone dell'area di notifica** delle applicazioni. Le icone promosse compaiono nella barra, le altre dietro il **chevron**; clic, doppio clic e tasto destro arrivano all'app come sulla taskbar di Windows, e ogni notifica viene inoltrata anche a Explorer così il ripristino resta completo. Il selftest registra un'icona reale con `Shell_NotifyIcon`, verifica che Nebula la riceva, la mostri, la clicchi e la rimuova.
+
 **Novità 1.18.0:** disattivando il **materiale di sistema** la barra torna subito al materiale del tema invece di restare grigia. La barra viene ricreata quando il tipo di superficie cambia, sia accendendo sia spegnendo l'acrilico.
 
 **Novità 1.17.0:** quando apri le **impostazioni di Nebula** (Studio), nella barra compare l'icona di **Nebula** come app aperta, con l'indicatore e il rilievo da attiva quando lo Studio è in primo piano. Un clic porta lo Studio davanti, un altro lo riduce a icona, il tasto destro offre le azioni della barra; chiudendo lo Studio la voce sparisce. La voce resta visibile anche se hai nascosto le altre app in esecuzione.
@@ -95,7 +97,7 @@ L'obiettivo di questa revisione è la sicurezza d'uso quotidiano: anche terminan
 ## Funzioni
 
 - Dock personalizzabile: in alto o in basso, margine regolabile, auto-hide, dimensione e schermo di destinazione.
-- **Taskbar a tutta larghezza**: app a sinistra, widget al centro, azioni a destra; spazio riservato con l'API AppBar di Windows, barra nativa resa invisibile e non cliccabile, guardia attiva e ripristino watchdog su tutti i monitor.
+- **Taskbar a tutta larghezza**: app a sinistra, widget al centro, azioni e **area di notifica nativa** a destra; spazio riservato con l'API AppBar di Windows, barra nativa resa invisibile e non cliccabile, guardia attiva e ripristino watchdog su tutti i monitor.
 - **19 temi completi** (Nebula, Aurora, Neon Grid, Ember, Porcelain, Mint Glass, Sakura, Graphite, Solar, Ocean, Candy, Forest, Lavender, Midnight, Sunset, Sage, Prism, Obsidian, Cyber) con accento personalizzato applicato dal vivo a dock, studio, widget e launcher.
 - **6 preset superficie — Vetro / Minimal / Neon / Soft / Mono / Liquid** applicati dal vivo a widget, controlli rapidi e ricerca, indipendenti dallo stile delle schede.
 - **Riflesso liquido**: una luce soffusa segue il puntatore lungo il vetro della barra; si attiva da **Studio → Stile → Dettagli**.

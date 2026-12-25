@@ -275,10 +275,57 @@ internal static class Program
         }
     }
 
+    /// <summary>
+    /// Explorer's primary taskbar. While Nebula is alive it also owns a hidden
+    /// Shell_TrayWnd window (the taskbar host): that window is not the taskbar
+    /// to restore, so it is skipped here as well.
+    /// </summary>
+    private static IntPtr FindPrimaryTray()
+    {
+        IntPtr explorer = IntPtr.Zero;
+        IntPtr fallback = IntPtr.Zero;
+        EnumWindows((hwnd, _) =>
+        {
+            var name = new StringBuilder(64);
+            if (GetClassName(hwnd, name, name.Capacity) == 0 ||
+                !string.Equals(name.ToString(), "Shell_TrayWnd", StringComparison.Ordinal))
+                return true;
+
+            GetWindowThreadProcessId(hwnd, out uint pid);
+            string processName = "";
+            try
+            {
+                using Process process = Process.GetProcessById((int)pid);
+                processName = process.ProcessName;
+            }
+            catch
+            {
+                // Process already gone: keep the window out of the fallback.
+            }
+
+            if (processName.Equals("explorer", StringComparison.OrdinalIgnoreCase))
+            {
+                explorer = hwnd;
+                return false;
+            }
+
+            if (fallback == IntPtr.Zero &&
+                !processName.Equals("Nebula", StringComparison.OrdinalIgnoreCase) &&
+                !processName.Equals("Nebula.Watchdog", StringComparison.OrdinalIgnoreCase))
+            {
+                fallback = hwnd;
+            }
+
+            return true;
+        }, IntPtr.Zero);
+
+        return explorer != IntPtr.Zero ? explorer : fallback;
+    }
+
     private static List<IntPtr> TrayWindows()
     {
         var handles = new List<IntPtr>();
-        IntPtr primary = FindWindow("Shell_TrayWnd", null);
+        IntPtr primary = FindPrimaryTray();
         if (primary != IntPtr.Zero)
             handles.Add(primary);
 
@@ -411,8 +458,8 @@ internal static class Program
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr handle);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr FindWindow(string? className, string? windowName);
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hWnd, int command);

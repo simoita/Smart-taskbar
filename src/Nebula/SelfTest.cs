@@ -67,6 +67,7 @@ public partial class App
         IslandWindow? island = null;
         SettingsWindow? studio = null;
         NativeTaskbarController? native = null;
+        TaskbarTrayHost? trayHost = null;
         string? fatal = null;
         bool restoredVisible = false;
         int originalWorkBottom = 0;
@@ -185,7 +186,7 @@ public partial class App
 
             // Simula Explorer che rimostra la barra: la guardia deve renderla di
             // nuovo invisibile senza far cadere la sostituzione.
-            IntPtr primaryTray = NativeMethods.FindWindow("Shell_TrayWnd", null);
+            IntPtr primaryTray = NativeTaskbarController.FindPrimaryTray();
             if (primaryTray != IntPtr.Zero)
             {
                 NativeMethods.ShowWindow(primaryTray, NativeMethods.SW_SHOW);
@@ -336,7 +337,152 @@ public partial class App
             Add(checks, "explorer_restart.native_rehidden", !NativeTaskbarController.AnyTrayVisible(),
                 $"AnyTrayVisible={NativeTaskbarController.AnyTrayVisible()}");
 
+            // 6d. Native notification area: Nebula hosts its own Shell_TrayWnd
+            // above Explorer's hidden one, receives the icons sent to the
+            // taskbar and shows them in the bar.
+            var traySnapshots = new List<TrayIconSnapshot>();
+            trayHost = new TaskbarTrayHost();
+            trayHost.IconsChanged += icons =>
+            {
+                lock (traySnapshots)
+                {
+                    traySnapshots.Clear();
+                    traySnapshots.AddRange(icons);
+                }
+                dockVm.UpdateTrayIcons(icons);
+            };
+            trayHost.Start();
+            await WaitUntilAsync(() => trayHost.IsRunning && trayHost.HostHandle != IntPtr.Zero, 2500);
+            IntPtr trayHostHandle = trayHost.HostHandle;
+            var trayHostClass = new StringBuilder(64);
+            if (trayHostHandle != IntPtr.Zero)
+                NativeMethods.GetClassName(trayHostHandle, trayHostClass, trayHostClass.Capacity);
+            NativeMethods.GetWindowThreadProcessId(trayHostHandle, out uint trayHostPid);
+            IntPtr explorerTray = NativeTaskbarController.FindPrimaryTray();
+            NativeMethods.GetWindowThreadProcessId(explorerTray, out uint explorerTrayPid);
+            Add(checks, "tray.host.shell_traywnd",
+                trayHostHandle != IntPtr.Zero && trayHostClass.ToString() == "Shell_TrayWnd" &&
+                trayHostPid == (uint)Environment.ProcessId && explorerTray != IntPtr.Zero &&
+                explorerTray != trayHostHandle && explorerTrayPid != (uint)Environment.ProcessId,
+                $"host=0x{trayHostHandle.ToInt64():X} class={trayHostClass} pid={trayHostPid}; " +
+                $"explorerTray=0x{explorerTray.ToInt64():X} pid={explorerTrayPid}");
+
+            byte[] blob = new byte[960];
+            WriteUInt32(blob, 0, 0x34753423);
+            WriteUInt32(blob, 4, 0);
+            WriteUInt32(blob, 12, 0x1234);
+            WriteUInt32(blob, 16, 7);
+            WriteUInt32(blob, 20, 1 | 2 | 4);
+            WriteUInt32(blob, 24, 0x8001);
+            WriteUInt32(blob, 28, 42);
+            byte[] tipBytes = Encoding.Unicode.GetBytes("Nebula selftest");
+            Array.Copy(tipBytes, 0, blob, 32, tipBytes.Length);
+            WriteUInt32(blob, 808, 4);
+            bool payloadParsed = TaskbarTrayHost.TryParseTrayMessage(blob, out TaskbarTrayHost.TrayWireMessage parsed) &&
+                                 parsed.Operation == 0 && parsed.Hwnd == 0x1234 && parsed.Id == 7 &&
+                                 parsed.Flags == (1 | 2 | 4) && parsed.Callback == 0x8001 &&
+                                 parsed.Icon == 42 && parsed.Tip == "Nebula selftest" &&
+                                 parsed.Version == 4 && parsed.Key == "w:4660:7";
+            Add(checks, "tray.payload.parse", payloadParsed,
+                $"op={parsed.Operation}; key={parsed.Key}; tip='{parsed.Tip}'; callback=0x{parsed.Callback:X}; version={parsed.Version}");
+
+            var clickV4 = TaskbarTrayHost.ClickParameters(4, 9, TrayClickKind.Left, 100, 200);
+            var clickV0 = TaskbarTrayHost.ClickParameters(0, 9, TrayClickKind.Left, 0, 0);
+            var contextV4 = TaskbarTrayHost.ClickParameters(4, 9, TrayClickKind.Right, 100, 200);
+            var doubleV4 = TaskbarTrayHost.ClickParameters(4, 9, TrayClickKind.DoubleClick, 100, 200);
+            uint packedPoint = (200u << 16) | 100u;
+            bool clicksCorrect = clickV4.Count == 3 && clickV4[0].WParam == packedPoint &&
+                                 clickV4[0].LParam == (0x0201u | (9u << 16)) &&
+                                 clickV4.Any(p => (p.LParam & 0xFFFF) == 0x0400) &&
+                                 clickV0.Count == 2 && clickV0[0] == (9u, 0x0201u) &&
+                                 clickV0[1] == (9u, 0x0202u) &&
+                                 contextV4.Any(p => (p.LParam & 0xFFFF) == 0x007B) &&
+                                 doubleV4.Count == 3 &&
+                                 (doubleV4[0].LParam & 0xFFFF) == 0x0201 &&
+                                 (doubleV4[1].LParam & 0xFFFF) == 0x0203 &&
+                                 (doubleV4[2].LParam & 0xFFFF) == 0x0202;
+            Add(checks, "tray.click_parameters", clicksCorrect,
+                $"v4.left={clickV4.Count}; v0.left={clickV0.Count}; v4.right={contextV4.Count}; v4.double={doubleV4.Count}");
+
+            var trayProbe = new TrayProbeForm { ShowInTaskbar = false, CallbackMessage = 0x8000 + 0x77 };
+            IntPtr probeHandle = trayProbe.Handle;
+            var trayData = new NotifyIconDataW
+            {
+                cbSize = Marshal.SizeOf<NotifyIconDataW>(),
+                hWnd = probeHandle,
+                uID = 0x4E42,
+                uFlags = 1 | 2 | 4,
+                uCallbackMessage = 0x8000 + 0x77,
+                hIcon = System.Drawing.SystemIcons.Application.Handle,
+                szTip = "Nebula selftest",
+                szInfo = "",
+                szInfoTitle = ""
+            };
+            bool iconAdded = Shell_NotifyIconW(0, ref trayData);
+            await WaitUntilAsync(() =>
+            {
+                lock (traySnapshots)
+                    return traySnapshots.Any(icon => icon.Tooltip == "Nebula selftest" && icon.Icon is not null);
+            }, 3000);
+            string? selftestIconId;
+            lock (traySnapshots)
+                selftestIconId = traySnapshots.FirstOrDefault(icon => icon.Tooltip == "Nebula selftest")?.Id;
+            dock.UpdateLayout();
+            var trayZone = dock.FindName("TrayZone") as FrameworkElement;
+            bool iconInVm = dockVm.TrayIcons.Concat(dockVm.TrayOverflowIcons)
+                .Any(icon => icon.Tooltip == "Nebula selftest");
+            Add(checks, "tray.native.received_and_shown",
+                iconAdded && selftestIconId is not null && iconInVm &&
+                dockVm.TrayZoneVisibility == Visibility.Visible && trayZone?.Visibility == Visibility.Visible,
+                $"added={iconAdded}; id={selftestIconId}; inBar={dockVm.TrayIcons.Count}; " +
+                $"overflow={dockVm.TrayOverflowIcons.Count}; inVm={iconInVm}; zone={trayZone?.Visibility}");
+
+            trayData.uTimeoutOrVersion = 4;
+            bool versionSet = Shell_NotifyIconW(4, ref trayData);
+            await Task.Delay(350);
+            bool activated = selftestIconId is not null &&
+                             trayHost.Activate(selftestIconId, TrayClickKind.Left);
+            for (int i = 0; i < 60 && trayProbe.CallbackCount < 2; i++)
+            {
+                Forms.Application.DoEvents();
+                await Task.Delay(25);
+            }
+            List<int> probeEvents = trayProbe.SnapshotEvents();
+            bool callbackOk = activated && probeEvents.Contains(0x0201) && probeEvents.Contains(0x0202) &&
+                              (!versionSet || probeEvents.Contains(0x0400));
+            Add(checks, "tray.native.click_delivered", callbackOk,
+                $"activated={activated}; versionSet={versionSet}; events=[{string.Join(",", probeEvents.Select(e => e.ToString("X")))}]");
+
+            bool iconDeleted = Shell_NotifyIconW(2, ref trayData);
+            await WaitUntilAsync(() =>
+            {
+                lock (traySnapshots)
+                    return !traySnapshots.Any(icon => icon.Id == selftestIconId);
+            }, 2500);
+            bool removedFromVm;
+            for (int i = 0; i < 40; i++)
+            {
+                removedFromVm = dockVm.TrayIcons.Concat(dockVm.TrayOverflowIcons)
+                    .All(icon => icon.Tooltip != "Nebula selftest");
+                if (removedFromVm)
+                    break;
+                await Task.Delay(50);
+            }
+            removedFromVm = dockVm.TrayIcons.Concat(dockVm.TrayOverflowIcons)
+                .All(icon => icon.Tooltip != "Nebula selftest");
+            bool goneFromSnapshots;
+            lock (traySnapshots)
+                goneFromSnapshots = !traySnapshots.Any(icon => icon.Id == selftestIconId);
+            Add(checks, "tray.native.removed", iconDeleted && goneFromSnapshots && removedFromVm,
+                $"deleted={iconDeleted}; gone={goneFromSnapshots}; removedFromVm={removedFromVm}");
+            trayProbe.Dispose();
+
+            // Lo screenshot conserva le icone reali dell'area di notifica
+            // ricevute dall'host, prima di fermarlo per il ripristino.
             Capture(dock.Shell, Path.Combine(outputDir, "taskbar.png"));
+            trayHost.Stop();
+            Add(checks, "tray.host.stops", !trayHost.IsRunning && NativeTaskbarController.FindPrimaryTray() == explorerTray,
+                $"running={trayHost.IsRunning}; primaryTray=0x{NativeTaskbarController.FindPrimaryTray().ToInt64():X}");
 
             // 6b. Light presets: the shell used to be hard-coded near-black, so
             // a preset like Porcelain showed dark text on a dark bar and its
@@ -1048,6 +1194,8 @@ public partial class App
         finally
         {
             failSafe.Stop();
+            try { trayHost?.Stop(); } catch { }
+            try { trayHost?.Dispose(); } catch { }
             try { island?.Close(); } catch { }
             try { studio?.Close(); } catch { }
             try { dock?.Close(); } catch { }
@@ -1342,6 +1490,14 @@ public partial class App
         }
     }
 
+    private static void WriteUInt32(byte[] data, int offset, uint value)
+    {
+        data[offset] = (byte)value;
+        data[offset + 1] = (byte)(value >> 8);
+        data[offset + 2] = (byte)(value >> 16);
+        data[offset + 3] = (byte)(value >> 24);
+    }
+
     private static NativeRect WorkArea()
     {
         if (!SystemParametersInfo(0x0030, 0, out NativeRect rect, 0))
@@ -1360,4 +1516,53 @@ public partial class App
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SystemParametersInfo(uint action, uint param, out NativeRect rect, uint winIni);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool Shell_NotifyIconW(uint message, ref NotifyIconDataW data);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct NotifyIconDataW
+    {
+        public int cbSize;
+        public IntPtr hWnd;
+        public uint uID;
+        public uint uFlags;
+        public uint uCallbackMessage;
+        public IntPtr hIcon;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string szTip;
+        public uint dwState;
+        public uint dwStateMask;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string szInfo;
+        public uint uTimeoutOrVersion;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string szInfoTitle;
+        public uint dwInfoFlags;
+        public Guid guidItem;
+        public IntPtr hBalloonIcon;
+    }
+
+    private sealed class TrayProbeForm : Forms.Form
+    {
+        private readonly List<int> _events = new();
+        public int CallbackMessage { get; set; }
+        public int CallbackCount { get { lock (_events) return _events.Count; } }
+
+        public List<int> SnapshotEvents()
+        {
+            lock (_events)
+                return new List<int>(_events);
+        }
+
+        protected override void WndProc(ref Forms.Message m)
+        {
+            if (CallbackMessage != 0 && m.Msg == CallbackMessage)
+            {
+                lock (_events)
+                    _events.Add((int)((long)m.LParam & 0xFFFF));
+            }
+            base.WndProc(ref m);
+        }
+    }
 }

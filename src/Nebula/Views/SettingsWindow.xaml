@@ -1084,7 +1084,7 @@
                                                         <StackPanel MaxWidth="520">
                                                             <TextBlock Text="Sostituisci la taskbar di Windows" FontSize="13"
                                                                        Foreground="{DynamicResource C.Text}" />
-                                                            <TextBlock Text="Nasconde la taskbar originale, anche sui monitor secondari. Un watchdog la ripristina pure se Nebula viene terminata forzatamente."
+                                                            <TextBlock Text="Nasconde la taskbar originale, anche sui monitor secondari, e riceve le icone dell'area di notifica nella barra Nebula. Un watchdog la ripristina pure se Nebula viene terminata forzatamente."
                                                                        Style="{StaticResource T.Caption}" Margin="0,2,0,0" />
                                                         </StackPanel>
                                                         <CheckBox Style="{StaticResource Switch}"

@@ -17,19 +17,26 @@ fatto davvero, cosa resta nativo e quali sono i limiti.
 4. Installa un hook `EVENT_OBJECT_SHOW`: se Windows mostra di nuovo la barra
    (hover sul bordo o riavvio di Explorer), la rende subito trasparente e la
    nasconde.
-5. Registra la barra Nebula con l'API **AppBar** (`SHAppBarMessage` con
+5. Crea in un thread dedicato un host `Shell_TrayWnd` nascosto, sopra quello di
+   Explorer, con la figlia `TrayNotifyWnd`: è la finestra che le applicazioni
+   trovano quando chiamano `Shell_NotifyIcon`. Ogni notifica viene letta per
+   l'area di notifica di Nebula e inoltrata invariata a Explorer; vengono
+   inoltrati anche i messaggi AppBar e `Shell_NotifyIconGetRect`. All'avvio
+   dell'host viene inviato il broadcast `TaskbarCreated` perché le app
+   registrino di nuovo le proprie icone.
+6. Registra la barra Nebula con l'API **AppBar** (`SHAppBarMessage` con
    `ABM_NEW`, `ABM_QUERYPOS` e `ABM_SETPOS`). La striscia riservata viene
    rimossa dall'area di lavoro di Windows, quindi le finestre massimizzate si
    fermano esattamente al bordo della barra. Dopo `ABM_SETPOS` Nebula legge
    `SPI_GETWORKAREA` e considera riuscita la registrazione solo se l'area di
    lavoro è davvero cambiata; altrimenti forza `ABM_REMOVE` + `ABM_NEW`.
-6. Mantiene un guard timer da 1 secondo: a ogni tick controlla che la barra
+7. Mantiene un guard timer da 1 secondo: a ogni tick controlla che la barra
    primaria sia ancora nascosta e trasparente, e ogni quattro tick controlla
    tutte le barre, riasserisce l'auto-hide e verifica che nessuna sia
    ricomparsa. Se Explorer azzera lo stile, la guardia lo rimette.
 
-L'AppBar è lo stesso meccanismo che usa la taskbar di sistema. Non è un
-trucco grafico: è Windows che riserva lo spazio e ridimensiona le finestre.
+L'AppBar è lo stesso meccanismo che usa la taskbar di sistema. Non è un trucco
+grafico: è Windows che riserva lo spazio e ridimensiona le finestre.
 
 Se il preflight non trova `Shell_TrayWnd`, il watchdog accanto all'eseguibile
 o una directory di stato scrivibile, Nebula **non nasconde** la taskbar. Se
@@ -54,6 +61,7 @@ screenshot in `artifacts/selftest/<timestamp>/` e controlla, con valori reali:
 - barra a tutta larghezza e margine laterale esatto;
 - una finestra WinForms massimizzata ferma il **client** esattamente sopra la
   barra;
+- l'host `Shell_TrayWnd` di Nebula, distinto da quello di Explorer, e un'icona reale registrata con `Shell_NotifyIcon` che arriva all'host, compare nella barra, riceve il clic e sparisce dopo `NIM_DELETE`;
 - i widget nell'ordine salvato, poi riordino, salvataggio e rilettura;
 - dieci pagine Studio a 1280×720 e 1920×1080, con controllo di clipping,
   sovrapposizioni e raggiungibilità del fondo;
@@ -245,6 +253,47 @@ normale, la barra compare in modalità di ripiego sul bordo e scrive l'errore in
 `app.log`. La riga `Dock ready` in `app.log` riporta posizione, dimensione ed
 esito dell'AppBar per ogni avvio.
 
+## Area di notifica nativa
+
+Quando la sostituzione è attiva, la barra di Nebula non si limita a nascondere
+quella di Windows: ne prende il posto anche come **area di notifica**. Apps e
+servizi chiamano `Shell_NotifyIcon`; Windows consegna quei dati alla prima
+finestra di classe `Shell_TrayWnd` in ordine Z. Nebula ne crea una propria,
+nascosta, `WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE`, con una
+finestra figlia `TrayNotifyWnd`, in un thread con message loop separato. La
+barra di Explorer resta al suo posto, nascosta e trasparente, e riceve una
+copia di ogni messaggio: così le icone non si perdono e, quando Nebula si
+ferma o termina, Explorer è già completo.
+
+- **Lettura del payload**: Nebula legge `WM_COPYDATA` con `dwData = 1` (firma
+  `0x34753423`, operazione `NIM_ADD`/`MODIFY`/`DELETE`/`SETFOCUS`/`SETVERSION`,
+  `NOTIFYICONDATAW` con handle a 32 bit), estrae icona, tooltip, stato e
+  callback. Le stesse regole sono usate dai progetti sostituti moderni come
+  ManagedShell/RetroBar e GroveShell.
+- **Cosa mostra**: le icone con immagine e non nascoste (`NIS_HIDDEN`). Le
+  preferenze di promozione vengono lette da
+  `HKCU\Control Panel\NotifyIconSettings` (fino a 8 icone nella barra); le
+  altre restano raggiungibili dal **chevron**. Se la chiave non esiste, le
+  icone con immagine stanno tutte nella barra.
+- **Clic**: il clic sinistro invia basso, alto e `NIN_SELECT` (più
+  `WM_CONTEXTMENU` con il tasto destro); il doppio clic invia
+  `WM_LBUTTONDOWN`, `WM_LBUTTONDBLCLK` e `WM_LBUTTONUP`. Con
+  `NOTIFYICON_VERSION_4` il punto del cursore viaggia in `wParam` e l'evento
+  più l'id dell'icona in `lParam`, come sulla taskbar vera.
+- **Compatibilità**: essendo Nebula elevata, l'host chiama
+  `ChangeWindowMessageFilterEx(WM_COPYDATA, MSGFLT_ALLOW)` per ricevere i
+  messaggi delle applicazioni non elevate. La proprietà `TaskbandHWND` viene
+  copiata da Explorer per `ITaskbarList`. Se Explorer si riavvia, l'host
+  riprende il primo posto in ordine Z al tick successivo e continua a
+  inoltrare i messaggi alla nuova barra.
+
+Limiti dichiarati: la barra di Explorer resta nel processo Explorer (non viene
+rimossa con iniezione né con una shell sostitutiva in Winlogon), quindi serve
+comunque il ghosting descritto sopra; rete, volume e batteria di Explorer non
+sono icone `Shell_NotifyIcon` e restano i widget di Nebula. I menu e i flyout
+nativi delle app (volume di sistema, rete, calendario) continuano ad aprirsi
+da Windows quando l'app li richiede tramite la propria icona.
+
 ## Confronto con Windows 11 Taskbar Styler (Windhawk)
 
 [Windows 11 Taskbar Styler](https://windhawk.net/mods/windows-11-taskbar-styler)
@@ -274,6 +323,9 @@ i file di sistema: possiede una finestra AppBar separata.
 - Il menu Start, il centro notifiche, il calendario di Windows e i flyout di
   volume/rete restano quelli di Windows. Aprirli dalla barra Nebula usa le
   scorciatoie o le superfici Nebula equivalenti, non li ridisegna.
+- Le **icone dell'area di notifica** delle app vengono ricevute e mostrate da
+  Nebula (barra e chevron), ma i widget di sistema rete/volume/batteria di
+  Explorer non sono icone tray e restano widget Nebula.
 - Le finestre UWP protette o elevate non possono essere raggruppate nelle
   schede; è un limite di `SetParent`/DWM, non della barra.
 - La barra non diventa la taskbar predefinita di Windows: è attiva solo mentre

@@ -517,9 +517,91 @@
                                 Visibility="{Binding Settings.ShowSettingsButton, Converter={StaticResource BoolVis}}">
                             <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons" FontSize="15" />
                         </Button>
+
+                        <!-- Area di notifica nativa: le icone che le applicazioni
+                             registrano sulla taskbar arrivano all'host Shell_TrayWnd
+                             di Nebula e si mostrano qui, con clic e menu dell'app. -->
+                        <StackPanel x:Name="TrayZone" Orientation="Horizontal" VerticalAlignment="Center"
+                                    Margin="3,0,0,0" Visibility="{Binding TrayZoneVisibility}">
+                            <Border Width="1" Height="{Binding SeparatorHeight}" Margin="2,0,4,0"
+                                    VerticalAlignment="Center" Background="{DynamicResource C.Separator}" />
+                            <ItemsControl x:Name="TrayIconsList" ItemsSource="{Binding TrayIcons}"
+                                          VerticalAlignment="Center">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource DockIconButton}"
+                                                Width="{Binding DataContext.ActionButtonSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                Height="{Binding DataContext.ActionButtonSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                Click="OnTrayIconClick" MouseRightButtonUp="OnTrayIconRightClick"
+                                                ToolTip="{Binding Tooltip}" AutomationProperties.Name="{Binding Tooltip}">
+                                            <Image Source="{Binding Icon}" Width="18" Height="18"
+                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button x:Name="TrayOverflowButton" Style="{StaticResource DockIconButton}"
+                                    Width="26" Height="{Binding ActionButtonSize}"
+                                    Click="OnTrayOverflowClick" ToolTip="Icone nascoste"
+                                    AutomationProperties.Name="Mostra icone nascoste"
+                                    Visibility="{Binding TrayOverflowVisibility}">
+                                <TextBlock Text="&#xE70D;" FontFamily="Segoe Fluent Icons" FontSize="9" />
+                            </Button>
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </Grid>
         </Border>
+
+        <!-- Pannello delle icone non promosse nella barra (chevron). -->
+        <Popup x:Name="TrayOverflowPopup" StaysOpen="False" AllowsTransparency="True"
+               PopupAnimation="Fade" Placement="Top">
+            <Border Background="{DynamicResource C.TooltipBg}" BorderBrush="{DynamicResource C.StrokeSoft}"
+                    BorderThickness="1" CornerRadius="12" Padding="6" Margin="8">
+                <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding TrayOverflowIcons}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Vertical" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Click="OnTrayIconClick" MouseRightButtonUp="OnTrayIconRightClick"
+                                        Background="Transparent" BorderThickness="0" Padding="8,6" Cursor="Hand"
+                                        ToolTip="{Binding Tooltip}" AutomationProperties.Name="{Binding Tooltip}">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Bg" Background="Transparent" CornerRadius="8"
+                                                    Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bg" Property="Background" Value="{DynamicResource C.ItemHover}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Source="{Binding Icon}" Width="20" Height="20"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                        <TextBlock Text="{Binding Tooltip}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                   MaxWidth="220" TextTrimming="CharacterEllipsis" FontSize="12"
+                                                   Foreground="{DynamicResource C.Text}" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Border>
+        </Popup>
     </Grid>
 </Window>
