@@ -676,8 +676,11 @@ public partial class App : Application
             case nameof(AppSettings.DockSystemMaterial):
             case nameof(AppSettings.TaskbarFullWidth):
                 // The acrylic material needs a non-layered window, which can
-                // only be chosen before the window is shown.
-                if (Settings.DockSystemMaterial)
+                // only be chosen before the window is shown. Recreate the bar
+                // in both directions: turning the material off must replace
+                // the acrylic window, otherwise the bar stays gray.
+                if (_dockWindow is { } currentDock &&
+                    DockWindow.NeedsMaterialRecreate(currentDock.UsesSystemMaterial, Settings))
                     RecreateDockWindows();
                 break;
 

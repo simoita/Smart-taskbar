@@ -4,6 +4,8 @@ Dock e pannello di personalizzazione per Windows, scritto in WPF su .NET 8. Nebu
 
 L'obiettivo di questa revisione è la sicurezza d'uso quotidiano: anche terminando Nebula forzatamente, le finestre raggruppate e la taskbar di Windows devono tornare disponibili senza rilanciare nulla.
 
+**Novità 1.18.0:** disattivando il **materiale di sistema** la barra torna subito al materiale del tema invece di restare grigia. La barra viene ricreata quando il tipo di superficie cambia, sia accendendo sia spegnendo l'acrilico.
+
 **Novità 1.17.0:** quando apri le **impostazioni di Nebula** (Studio), nella barra compare l'icona di **Nebula** come app aperta, con l'indicatore e il rilievo da attiva quando lo Studio è in primo piano. Un clic porta lo Studio davanti, un altro lo riduce a icona, il tasto destro offre le azioni della barra; chiudendo lo Studio la voce sparisce. La voce resta visibile anche se hai nascosto le altre app in esecuzione.
 
 **Novità 1.16.0:** la **sostituzione della taskbar di Windows ora è permanente**: la barra nativa non è solo nascosta, ma anche resa invisibile e non cliccabile con uno strato trasparente, quindi Explorer non può farla ricomparire davvero. Nebula riasserisce auto-hide e trasparenza a ogni controllo, reagisce subito se Explorer mostra la barra o si riavvia, e il watchdog toglie lo strato trasparente e la rimette visibile su tutti i monitor quando Nebula termina o va in crash. Il **pannello Start** (tasto Windows) ora si apre sempre davanti a tutto, anche sopra un'applicazione sempre in primo piano, al centro dello schermo attivo e con il fuoco già nella ricerca; l'animazione è stata rifatta: dissolvenza breve, salita e scala morbide senza rimbalzi e senza icone in ritardo.

@@ -148,6 +148,21 @@ public partial class App
             var tracker = new WindowTracker();
             var monitor = new SystemMonitor();
             var dockVm = new DockViewModel(settings, theme, tracker, monitor);
+
+            // Materiale di sistema: la barra va ricreata sia accendendolo sia
+            // spegnendolo. Senza la ricreazione in uscita resta la finestra
+            // acrilica grigia invece del materiale del tema.
+            settings.DockSystemMaterial = true;
+            bool wantsAcrylic = DockWindow.WantsSystemMaterial(settings);
+            bool acrylicStable = !DockWindow.NeedsMaterialRecreate(wantsAcrylic, settings);
+            settings.DockSystemMaterial = false;
+            bool backToTheme = DockWindow.NeedsMaterialRecreate(wantsAcrylic, settings) == wantsAcrylic;
+            bool themeStable = !DockWindow.NeedsMaterialRecreate(false, settings);
+            Add(checks, "theme.system_material_toggle",
+                acrylicStable && backToTheme && themeStable,
+                $"supported={SystemMaterial.IsSupported}; wantsAcrylic={wantsAcrylic}; " +
+                $"acrylicStable={acrylicStable}; backToTheme={backToTheme}; themeStable={themeStable}");
+
             native = new NativeTaskbarController();
 
             // 3. Real native hiding + real AppBar reservation.

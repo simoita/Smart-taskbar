@@ -97,9 +97,7 @@ public partial class DockWindow : Window
         _vm = vm;
         _store = store;
         _forcedMonitor = monitor;
-        _systemMaterial = vm.Settings.DockSystemMaterial &&
-                          vm.Settings.TaskbarFullWidth &&
-                          SystemMaterial.IsSupported;
+        _systemMaterial = WantsSystemMaterial(vm.Settings);
 
         InitializeComponent();
         DataContext = vm;
@@ -212,6 +210,23 @@ public partial class DockWindow : Window
             VerifyOnEdge(log: true);
         };
     }
+
+    /// <summary>True when this window was built with the acrylic backdrop.</summary>
+    public bool UsesSystemMaterial => _systemMaterial;
+
+    /// <summary>
+    /// Whether the settings ask for the acrylic window. Changing this value in
+    /// either direction needs a new window: acrylic can only be chosen before
+    /// the window is shown, and the normal layered surface cannot be restored
+    /// on an acrylic window.
+    /// </summary>
+    internal static bool WantsSystemMaterial(Models.AppSettings settings) =>
+        settings.DockSystemMaterial &&
+        settings.TaskbarFullWidth &&
+        SystemMaterial.IsSupported;
+
+    internal static bool NeedsMaterialRecreate(bool currentUsesMaterial, Models.AppSettings settings) =>
+        currentUsesMaterial != WantsSystemMaterial(settings);
 
     public bool IsHidden => _hidden;
     public bool IsAppBarRegistered => _appBar.IsRegistered;
