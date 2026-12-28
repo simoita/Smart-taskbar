@@ -97,6 +97,7 @@ public partial class DockWindow : Window
     private bool _islandColumnLayout;
     private double _zoneAvailableWidth;
     private bool _zoneFitPending;
+    private bool _zonesSqueezed;
     private TaskbarWidgetViewModel? _widgetDragSource;
     private bool _widgetDragging;
     private bool _suppressWidgetClick;
@@ -529,7 +530,7 @@ public partial class DockWindow : Window
         // The window keeps 26 px of transparent shadow on each side; the shell
         // itself must still reach the requested edge margin.
         double horizontalShadow = SideMargin * 2;
-        double maxWidth = Math.Max(360, work.Width + horizontalShadow);
+        double maxWidth = Math.Max(220, work.Width + horizontalShadow);
         double maxHeight = Math.Max(140, work.Height - Math.Max(0, _vm.Settings.EdgeMargin) * 2);
         if (Math.Abs(MaxWidth - maxWidth) > 0.5)
             MaxWidth = maxWidth;
@@ -594,7 +595,9 @@ public partial class DockWindow : Window
         // il layout prima di calcolare la striscia AppBar e la posizione, così
         // la prima prenotazione ha già l'altezza giusta.
         UpdateLayout();
-        Left = work.Left + (work.Width - ActualWidth) / 2;
+        Left = work.Left + Math.Max(0, (work.Width - ActualWidth) / 2);
+        if (ActualWidth > work.Width + 0.5 && !fullWidth)
+            Left = Math.Max(work.Left, work.Right - ActualWidth);
         if (!_hidden && !_revealing)
         {
             BeginAnimation(TopProperty, null);
@@ -632,6 +635,9 @@ public partial class DockWindow : Window
             ActionsScroller.MaxWidth = double.PositiveInfinity;
         if (WidgetScroller is not null)
             WidgetScroller.MaxWidth = double.PositiveInfinity;
+        foreach ((FrameworkElement previous, _, _) in _zoneBlocks)
+            previous.ClearValue(FrameworkElement.MaxWidthProperty);
+        _zonesSqueezed = false;
 
         int count = _zoneBlocks.Count;
         double[] natural = new double[count];   // blocco intero, margine compreso
@@ -681,7 +687,7 @@ public partial class DockWindow : Window
             // uguali. Ogni zona laterale non può superare la propria colonna:
             // così resta dentro i propri limiti e scorre, senza finire sopra il
             // gruppo centrale o tagliarsi.
-            double[] general = squeezed ? FitBudgets(natural, available) : natural;
+            double[] general = squeezed ? FitBudgets(natural, available, floor) : natural;
             double minimumCentre = Math.Min(natural[centreIndex], floor[centreIndex]);
             double centre = Math.Min(natural[centreIndex], Math.Max(general[centreIndex], minimumCentre));
             double column = Math.Max(0, (available - centre) / 2);
@@ -702,8 +708,9 @@ public partial class DockWindow : Window
                     continue;
 
                 double[] sideNatural = indices.Select(i => natural[i]).ToArray();
+                double[] sideFloor = indices.Select(i => floor[i]).ToArray();
                 double[] sideBudgets = sideNatural.Sum() > column + 0.5
-                    ? FitBudgets(sideNatural, column)
+                    ? FitBudgets(sideNatural, column, sideFloor)
                     : sideNatural;
                 for (int k = 0; k < indices.Count; k++)
                     budgets[indices[k]] = sideBudgets[k];
@@ -713,11 +720,22 @@ public partial class DockWindow : Window
         {
             if (!squeezed)
                 return;
-            budgets = FitBudgets(natural, available);
+            budgets = FitBudgets(natural, available, floor);
         }
 
         for (int i = 0; i < count; i++)
         {
+            if (budgets[i] < natural[i] - 0.5)
+                _zonesSqueezed = true;
+
+            // Il blocco (compresa la pillola delle zone separate) non può mai
+            // superare il proprio budget: così non copre le zone vicine né
+            // esce dallo schermo.
+            double maxBlock = Math.Max(0, budgets[i] - margin[i]);
+            if (double.IsInfinity(_zoneBlocks[i].Block.MaxWidth) ||
+                Math.Abs(_zoneBlocks[i].Block.MaxWidth - maxBlock) > 0.5)
+                _zoneBlocks[i].Block.MaxWidth = maxBlock;
+
             double inner = Math.Max(0, budgets[i] - margin[i] - overhead[i]) / scale[i];
             string key = _zoneBlocks[i].Key;
             if (key == "apps" && DockItemsScroller is not null && DockItems is not null)
@@ -738,7 +756,7 @@ public partial class DockWindow : Window
     }
 
     /// <summary>Ripartisce lo spazio tra blocchi di larghezza naturale data.</summary>
-    internal static double[] FitBudgets(double[] natural, double available)
+    internal static double[] FitBudgets(double[] natural, double available, double[]? floors = null)
     {
         int count = natural.Length;
         double[] budgets = new double[count];
@@ -757,7 +775,8 @@ public partial class DockWindow : Window
         double minSum = 0;
         for (int i = 0; i < count; i++)
         {
-            minimum[i] = Math.Min(Math.Max(0, natural[i]), 120);
+            double floor = floors is not null && i < floors.Length ? floors[i] : 0;
+            minimum[i] = Math.Min(Math.Max(0, natural[i]), Math.Max(120, floor));
             minSum += minimum[i];
         }
 
@@ -1915,8 +1934,56 @@ public partial class DockWindow : Window
     {
         if (sender is Button { DataContext: TaskbarWidgetViewModel widget } button &&
             widget.IsExpandedMode &&
-            widget.Kind != TaskbarWidgetKind.Separator)
+            widget.Kind != TaskbarWidgetKind.Separator &&
+            CanGrowWidget(button))
             AnimateWidgetScale(button, 1.16);
+    }
+
+    /// <summary>
+    /// L'ingrandimento al passaggio del mouse è solo visivo: si attiva solo se
+    /// la zona non è compressa e il widget ha spazio libero ai lati, così su
+    /// schermi piccoli o con molti widget non copre i vicini né viene tagliato.
+    /// </summary>
+    private bool CanGrowWidget(Button button)
+    {
+        if (_zonesSqueezed || WidgetScroller is null || button.ActualWidth < 1)
+            return false;
+
+        // Se i widget scorrono (non c'è spazio orizzontale) restano fermi:
+        // l'ingrandimento coprirebbe il vicino o verrebbe tagliato.
+        return WidgetScroller.ScrollableWidth <= 0.5;
+    }
+
+    /// <summary>Vero quando le zone sono state compresse per stare nello spazio (selftest).</summary>
+    internal bool ZonesSqueezedForTest => _zonesSqueezed;
+
+    /// <summary>Vero se i widget possono ingrandirsi senza essere tagliati (selftest).</summary>
+    internal bool WidgetHoverGrowAllowedForTest =>
+        !_zonesSqueezed && WidgetScroller is { ScrollableWidth: <= 0.5 };
+
+    /// <summary>
+    /// Alla larghezza indicata verifica che l'ingrandimento dei widget sia
+    /// disattivato quando le zone sono compresse o i widget scorrono. Selftest.
+    /// </summary>
+    internal (bool Pass, string Detail) CheckWidgetGrowAtWidth(double widthDip)
+    {
+        try
+        {
+            FitZonesToWidth(widthDip);
+            ZoneHost.Width = widthDip;
+            UpdateLayout();
+            double overflow = WidgetScroller?.ScrollableWidth ?? 0;
+            bool allowed = WidgetHoverGrowAllowedForTest;
+            bool room = !_zonesSqueezed && overflow <= 0.5;
+            bool pass = allowed == room;
+            return (pass, $"width={widthDip:0}; squeezed={_zonesSqueezed}; " +
+                          $"overflow={overflow:0.#}; grow={allowed}");
+        }
+        finally
+        {
+            ZoneHost.ClearValue(FrameworkElement.WidthProperty);
+            Reposition();
+        }
     }
 
     private void OnTaskbarWidgetPointerLeave(object sender, MouseEventArgs e)

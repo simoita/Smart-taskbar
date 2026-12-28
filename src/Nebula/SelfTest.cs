@@ -298,6 +298,31 @@ public partial class App
             }
             await Task.Delay(250);
 
+            // 4-ter. Zone separate (pillole): stesso vincolo, nessuna sovrapposizione
+            // né uscita dallo schermo; l'ingrandimento dei widget si spegne quando
+            // le zone sono compresse o i widget scorrono.
+            bool separateBefore = settings.DockZonesSeparate;
+            settings.DockZonesSeparate = true;
+            dock.ApplySettings();
+            dock.Reposition();
+            await Task.Delay(450);
+            dock.UpdateLayout();
+            foreach (double narrow in new[] { 1024.0, 820.0, 620.0, 480.0, 400.0 })
+            {
+                (bool narrowPass, string narrowDetail) = dock.CheckZoneFitAtWidth(narrow);
+                Add(checks, $"dock.separate_{narrow:0}", narrowPass, narrowDetail);
+            }
+            foreach (double widthProbe in new[] { 400.0, 1600.0 })
+            {
+                (bool growPass, string growDetail) = dock.CheckWidgetGrowAtWidth(widthProbe);
+                Add(checks, $"dock.widget_grow_{widthProbe:0}", growPass, growDetail);
+            }
+            settings.DockZonesSeparate = separateBefore;
+            dock.ApplySettings();
+            dock.Reposition();
+            await Task.Delay(350);
+            dock.UpdateLayout();
+
             // 5. A maximized window must stop above the bar.
             // WinForms uses the live work area, unlike WPF's cached
             // SystemParameters.WorkArea, so this is a real maximize test.
@@ -363,7 +388,8 @@ public partial class App
                 dockVm.UpdateTrayIcons(icons);
             };
             trayHost.Start();
-            await WaitUntilAsync(() => trayHost.IsRunning && trayHost.HostHandle != IntPtr.Zero, 2500);
+            await WaitUntilAsync(() => trayHost.IsRunning && trayHost.HostHandle != IntPtr.Zero &&
+                NativeMethods.FindWindow("Shell_TrayWnd", null) == trayHost.HostHandle, 2500);
             IntPtr trayHostHandle = trayHost.HostHandle;
             var trayHostClass = new StringBuilder(64);
             if (trayHostHandle != IntPtr.Zero)
@@ -429,6 +455,8 @@ public partial class App
                 szInfo = "",
                 szInfoTitle = ""
             };
+            IntPtr firstShellWindow = NativeMethods.FindWindow("Shell_TrayWnd", null);
+            bool hostIsFirstShellWindow = firstShellWindow == trayHost.HostHandle;
             bool iconAdded = Shell_NotifyIconW(0, ref trayData);
             await WaitUntilAsync(() =>
             {
@@ -446,7 +474,8 @@ public partial class App
                 iconAdded && selftestIconId is not null && iconInVm &&
                 dockVm.TrayZoneVisibility == Visibility.Visible && trayZone?.Visibility == Visibility.Visible,
                 $"added={iconAdded}; id={selftestIconId}; inBar={dockVm.TrayIcons.Count}; " +
-                $"overflow={dockVm.TrayOverflowIcons.Count}; inVm={iconInVm}; zone={trayZone?.Visibility}");
+                $"overflow={dockVm.TrayOverflowIcons.Count}; inVm={iconInVm}; zone={trayZone?.Visibility}; " +
+                $"hostFirst={hostIsFirstShellWindow}; first=0x{firstShellWindow.ToInt64():X}; host=0x{trayHost.HostHandle.ToInt64():X}");
 
             trayData.uTimeoutOrVersion = 4;
             bool versionSet = Shell_NotifyIconW(4, ref trayData);
@@ -1512,6 +1541,203 @@ public partial class App
             finally
             {
                 try { smartLauncher.Close(); } catch { }
+            }
+
+            // 9e. Icone di stato (batteria, rete, Wi-Fi, Bluetooth, audio): mappe
+            // pure verificate per ogni stato senza dipendere dall'hardware.
+            bool batteryGlyphs =
+                StatusGlyphs.BatteryGlyph(false, false, 100) == StatusGlyphs.BatteryAc &&
+                StatusGlyphs.BatteryGlyph(true, false, 100) == StatusGlyphs.BatteryFull &&
+                StatusGlyphs.BatteryGlyph(true, false, 5) == "\uE850" &&
+                StatusGlyphs.BatteryGlyph(true, false, 55) == "\uE855" &&
+                StatusGlyphs.BatteryGlyph(true, true, 0) == "\uE85A" &&
+                StatusGlyphs.BatteryGlyph(true, true, 60) == "\uE860" &&
+                StatusGlyphs.BatteryGlyph(true, true, 95) == StatusGlyphs.BatteryCharging9 &&
+                StatusGlyphs.BatteryGlyph(true, true, 100) == StatusGlyphs.BatteryCharging10 &&
+                StatusGlyphs.BatteryTone(false, false, true, 100) == "Faint" &&
+                StatusGlyphs.BatteryTone(true, true, true, 20) == "Success" &&
+                StatusGlyphs.BatteryTone(true, false, true, 80) == "Warn" &&
+                StatusGlyphs.BatteryTone(true, false, false, 15) == "Danger" &&
+                StatusGlyphs.BatteryTone(true, false, false, 35) == "Warn" &&
+                StatusGlyphs.BatteryTone(true, false, false, 80) == "Default";
+            bool wirelessGlyphs =
+                StatusGlyphs.WifiGlyph(false, false, false) == StatusGlyphs.Wifi &&
+                StatusGlyphs.WifiGlyph(true, false, false) == StatusGlyphs.Wifi &&
+                StatusGlyphs.WifiGlyph(true, true, false) == StatusGlyphs.WifiNotConnected &&
+                StatusGlyphs.WifiGlyph(true, true, true) == StatusGlyphs.Wifi &&
+                StatusGlyphs.WifiTone(false, false, false) == "Faint" &&
+                StatusGlyphs.WifiTone(true, false, false) == "Faint" &&
+                StatusGlyphs.WifiTone(true, true, false) == "Warn" &&
+                StatusGlyphs.WifiTone(true, true, true) == "Accent" &&
+                StatusGlyphs.BluetoothTone(false, true, true) == "Faint" &&
+                StatusGlyphs.BluetoothTone(true, false, false) == "Faint" &&
+                StatusGlyphs.BluetoothTone(true, true, false) == "Default" &&
+                StatusGlyphs.BluetoothTone(true, true, true) == "Accent" &&
+                StatusGlyphs.NetworkGlyph("wifi") == StatusGlyphs.Wifi &&
+                StatusGlyphs.NetworkGlyph("ethernet") == StatusGlyphs.Ethernet &&
+                StatusGlyphs.NetworkGlyph("other") == StatusGlyphs.Globe &&
+                StatusGlyphs.NetworkGlyph("offline") == StatusGlyphs.NetworkOffline &&
+                StatusGlyphs.NetworkTone(true) == "Accent" && StatusGlyphs.NetworkTone(false) == "Faint";
+            bool widgetGlyphState = dockVm.TaskbarWidgetItems.Count > 0 &&
+                dockVm.TaskbarWidgetItems.All(w => !string.IsNullOrEmpty(w.Glyph) &&
+                    w.GlyphTone is "Default" or "Text" or "Accent" or "Success" or "Warn" or "Danger" or "Faint");
+            Add(checks, "icons.status_glyphs", batteryGlyphs && wirelessGlyphs && widgetGlyphState,
+                $"battery={batteryGlyphs}; wireless={wirelessGlyphs}; widget={widgetGlyphState}");
+
+            // 9f. Wi-Fi su Windows 11 24H2+: se netsh nega l'accesso perché manca
+            // la Posizione, il pannello mostra i profili salvati (senza segnale
+            // inventato) e un messaggio che spiega come attivarla.
+            var wirelessProbe = new WirelessPanelService();
+            var blockedScan = new WirelessPanelService.NetshResult(1,
+                "Impossibile visualizzare le reti wireless sul computer. Il servizio Posizione deve essere attivo. need location permission. Access is denied.");
+            var savedProfiles = new WirelessPanelService.NetshResult(0,
+                "Profili utente\n-------------\n    Tutti i profili utente : Casa\n    Profilo Tutti i profili utente : Ufficio\n");
+            var emptyInterfaces = new WirelessPanelService.NetshResult(1, "Access is denied. need location permission.");
+            WifiScanOutcome blockedOutcome = wirelessProbe.BuildScanOutcome(
+                blockedScan, savedProfiles, emptyInterfaces, "Casa");
+            bool locationFallback =
+                blockedOutcome.NeedsLocation && blockedOutcome.Networks.Count == 2 &&
+                blockedOutcome.Message.Contains("Posizione", StringComparison.OrdinalIgnoreCase) &&
+                blockedOutcome.Networks[0].Name == "Casa" && blockedOutcome.Networks[0].IsConnected &&
+                blockedOutcome.Networks[0].IsSaved && !blockedOutcome.Networks[0].SignalKnown &&
+                blockedOutcome.Networks[0].Signal == 0 &&
+                blockedOutcome.Networks[0].Detail.Contains("Connessa", StringComparison.OrdinalIgnoreCase) &&
+                blockedOutcome.Networks[1].Name == "Ufficio" && !blockedOutcome.Networks[1].IsConnected &&
+                !blockedOutcome.Networks[1].SignalKnown &&
+                blockedOutcome.Networks[1].Detail.Contains("Salvata", StringComparison.OrdinalIgnoreCase) &&
+                blockedOutcome.Networks[1].ActionLabel == "Connetti";
+            Add(checks, "wireless.location_fallback", locationFallback,
+                $"needsLocation={blockedOutcome.NeedsLocation}; reti={blockedOutcome.Networks.Count}; " +
+                string.Join(" | ", blockedOutcome.Networks.Select(n =>
+                    $"{n.Name}:{n.Detail}:signalKnown={n.SignalKnown}")));
+
+            string wpa3Xml = WirelessPanelService.BuildWifiProfile("Moderno", "password123", wpa3: true);
+            bool wpa3Ok = wpa3Xml.Contains("<authentication>WPA3SAE</authentication>") &&
+                          wpa3Xml.Contains("<encryption>AES</encryption>") &&
+                          wpa3Xml.Contains("<keyMaterial>password123</keyMaterial>");
+            Add(checks, "wireless.profile_wpa3", wpa3Ok, $"WPA3SAE={wpa3Xml.Contains("WPA3SAE")}");
+
+            // 9g. Start e Ricerca: la scheda riempie la finestra (niente cornice
+            // scura), il campo di ricerca non ha un secondo riquadro, "Nessun
+            // risultato" non compare con la scheda intelligente attiva. Catture
+            // delle due superfici e verifica che tutto stia dentro lo schermo.
+            bool startFitOk = true;
+            foreach ((double w, double h) in new[] { (1920.0, 1040.0), (1280.0, 680.0), (1024.0, 560.0), (800.0, 480.0), (640.0, 360.0), (480.0, 320.0) })
+            {
+                double fit = StartPanelWindow.FitScale(w, h);
+                if (790 * fit > Math.Max(w - 16, 0) + 0.5 && fit > 0.35 + 0.0001)
+                    startFitOk = false;
+                if (640 * fit > Math.Max(h - 16, 0) + 0.5 && fit > 0.35 + 0.0001)
+                    startFitOk = false;
+            }
+            bool searchFitOk = true;
+            foreach ((double preferred, double w) in new[] { (900.0, 1920.0), (720.0, 1024.0), (720.0, 800.0), (720.0, 640.0), (900.0, 560.0) })
+            {
+                double target = LauncherWindow.FitCardWidthFor(preferred, w);
+                if (target > Math.Min(preferred, Math.Max(180, w - 16)) + 0.5)
+                    searchFitOk = false;
+                if (w >= 260 && target > w - 8 + 0.5)
+                    searchFitOk = false;
+            }
+            Add(checks, "panels.small_screen_fit", startFitOk && searchFitOk,
+                $"start={startFitOk}; search={searchFitOk}");
+
+            var startShot = new StartPanelWindow { ShowActivated = false };
+            try
+            {
+                const BindingFlags privateShot = BindingFlags.Instance | BindingFlags.NonPublic;
+                if (typeof(StartPanelWindow).GetField("_pinned", privateShot)?.GetValue(startShot)
+                        is ObservableCollection<StartTile> pinnedShot &&
+                    typeof(StartPanelWindow).GetField("_recent", privateShot)?.GetValue(startShot)
+                        is ObservableCollection<StartTile> recentShot)
+                {
+                    string[] pinnedNames = { "Esplora file", "Browser", "Posta", "Musica", "Foto", "Terminale", "Note", "Calcolatrice", "Impostazioni" };
+                    foreach (string name in pinnedNames)
+                        pinnedShot.Add(new StartTile { Name = name, Path = @"C:\NebulaTest\" + name + ".exe", Glyph = "\uE8B7" });
+                    string[] recentNames = { "Documento", "Foglio di calcolo", "Presentazione", "Progetto", "Immagine" };
+                    foreach (string name in recentNames)
+                        recentShot.Add(new StartTile { Name = name, Path = @"C:\NebulaTest\" + name + ".exe", Glyph = "\uE8A5" });
+                }
+
+                startShot.Show();
+                await WaitUntilAsync(() => startShot.IsLoaded, 4000);
+                await Task.Delay(320);
+                startShot.UpdateLayout();
+
+                var startPanel = (FrameworkElement)startShot.FindName("Panel");
+                var startSearch = (FrameworkElement)startShot.FindName("SearchBox");
+                var startPinned = (FrameworkElement)startShot.FindName("PinnedItems");
+                var startRecent = (FrameworkElement)startShot.FindName("RecentItems");
+                var startHome = (FrameworkElement)startShot.FindName("HomeView");
+                var startUser = (FrameworkElement)startShot.FindName("UserText");
+                Rect startWork = ScreenGeometry.WorkAreaDip(ScreenGeometry.ActiveScreen());
+                bool startInside = BoundsInside(startSearch, startPanel, 1.5) &&
+                                   BoundsInside(startPinned, startHome, 2.5) &&
+                                   BoundsInside(startRecent, startHome, 2.5) &&
+                                   BoundsInside(startUser, startPanel, 1.5) &&
+                                   startPinned.ActualHeight > 60 && startRecent.ActualHeight > 60 &&
+                                   startShot.Left >= startWork.Left - 1 &&
+                                   startShot.Top >= startWork.Top - 1 &&
+                                   startShot.Left + startShot.ActualWidth <= startWork.Right + 1 &&
+                                   startShot.Top + startShot.ActualHeight <= startWork.Bottom + 1;
+                Capture(startPanel, Path.Combine(outputDir, "start-panel.png"));
+                Add(checks, "start.layout", startInside,
+                    $"panel={startPanel.ActualWidth:0}x{startPanel.ActualHeight:0}; " +
+                    $"screen={startShot.Left:0},{startShot.Top:0} {startShot.ActualWidth:0}x{startShot.ActualHeight:0}; " +
+                    $"work={startWork.Left:0},{startWork.Top:0} {startWork.Width:0}x{startWork.Height:0}; " +
+                    $"pinned={startPinned.ActualHeight:0}; recent={startRecent.ActualHeight:0}");
+
+                startShot.SearchBox.Text = "prova";
+                await Task.Delay(300);
+                startShot.UpdateLayout();
+                bool searchInStart = ((FrameworkElement)startShot.FindName("ResultsView")).IsVisible &&
+                                     !startHome.IsVisible;
+                Add(checks, "start.search_switches", searchInStart, $"results={searchInStart}");
+            }
+            finally
+            {
+                try { startShot.Close(); } catch { }
+            }
+
+            var searchShot = new LauncherWindow(App.Instance?.Catalog ?? new AppCatalog(), null, settings)
+            {
+                ShowActivated = false
+            };
+            try
+            {
+                searchShot.Show();
+                await WaitUntilAsync(() => searchShot.IsLoaded, 4000);
+                await Task.Delay(320);
+                searchShot.UpdateLayout();
+                var searchCard = (FrameworkElement)searchShot.FindName("Card");
+                var searchBox = (FrameworkElement)searchShot.FindName("SearchBox");
+                var searchSmart = (FrameworkElement)searchShot.FindName("SmartCard");
+                var searchEmpty = (FrameworkElement)searchShot.FindName("EmptyText");
+                var searchScroll = (FrameworkElement)searchShot.FindName("CardScroll");
+                Capture(searchCard, Path.Combine(outputDir, "search-panel.png"));
+
+                searchShot.SearchBox.Text = "12*(3+4)-5";
+                await Task.Delay(700);
+                searchShot.UpdateLayout();
+                double cardWidth = searchCard.ActualWidth;
+                bool cardFillsWindow = Math.Abs(searchShot.ActualWidth - cardWidth) < 1.5 &&
+                                       searchCard.Margin == new Thickness(0);
+                bool smartClean = searchSmart.IsVisible && !searchEmpty.IsVisible &&
+                                  BoundsInside(searchBox, searchCard, 1.5) &&
+                                  BoundsInside(searchScroll, searchCard, 1.5) &&
+                                  searchShot.ActualWidth <= settings.SearchCardWidth + 1 &&
+                                  searchShot.Top + searchShot.ActualHeight <=
+                                      ScreenGeometry.BoundsDip(ScreenGeometry.PanelTarget(settings.MonitorIndex, settings.PanelsFollowDock)).Bottom + 1;
+                Add(checks, "search.clean_layout", cardFillsWindow && smartClean,
+                    $"window={searchShot.ActualWidth:0}; width={searchShot.Width:0}; " +
+                    $"root={(searchShot.Content as FrameworkElement)?.ActualWidth:0}; card={cardWidth:0}; margin={searchCard.Margin}; " +
+                    $"smart={searchSmart.IsVisible}; empty={searchEmpty.IsVisible}; " +
+                    $"scroll={searchScroll.ActualWidth:0}x{searchScroll.ActualHeight:0}");
+                Capture(searchCard, Path.Combine(outputDir, "search-smart.png"));
+            }
+            finally
+            {
+                try { searchShot.Close(); } catch { }
             }
 
             await MeasureStudioAsync(studio, 1000, 560, "1000x560", outputDir, checks);

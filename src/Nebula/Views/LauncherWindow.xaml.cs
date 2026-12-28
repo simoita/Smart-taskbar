@@ -34,6 +34,8 @@ public partial class LauncherWindow : Window
     private string _smartQuery = "\u0000";
     private CancellationTokenSource? _aiCts;
     private Rect _workArea;
+    private const string DefaultEmptyText =
+        "Nessun risultato. Prova un'app, un calcolo come 15% di 240, un comando come «dock in alto» o una domanda.";
 
     public LauncherWindow(AppCatalog catalog, bool pickMode = false, Action<string>? onPicked = null)
         : this(catalog, null, null, null, pickMode, onPicked)
@@ -120,6 +122,7 @@ public partial class LauncherWindow : Window
         _workArea = work;
         FitCardWidth();
         FitCardHeight();
+        UpdateLayout();
         PlaceBottomBar(appSettings);
 
         AnimateIn();
@@ -158,7 +161,10 @@ public partial class LauncherWindow : Window
             FitCardWidth();
             FitCardHeight();
             if (_workArea.Width > 0 && IsLoaded)
+            {
+                UpdateLayout();
                 PlaceBottomBar(_settings);
+            }
         }
 
         if (e.PropertyName is nameof(AppSettings.SearchIncludeFiles)
@@ -242,47 +248,81 @@ public partial class LauncherWindow : Window
 
     /// <summary>
     /// La scheda non può essere più larga dell'area di lavoro: su schermi
-    /// stretti si restringe invece di uscire dallo schermo.
+    /// stretti si restringe invece di uscire dallo schermo. La finestra è
+    /// larga quanto la scheda (nessun margine né cornice scura attorno).
     /// </summary>
     private void FitCardWidth()
     {
         AppSettings? settings = _settings ?? App.Instance?.Settings;
         double preferred = Math.Clamp(settings?.SearchCardWidth ?? 720, 560, 900);
-        double available = _workArea.Width > 0 ? _workArea.Width - 16 : preferred + 24;
-        Card.Width = Math.Max(260, Math.Min(preferred, available - 24));
-        Width = Card.Width + 24;
+        // La finestra si dimensiona sul contenuto (SizeToContent): la larghezza
+        // della scheda è anche quella della finestra, senza cornice attorno.
+        Card.Width = FitCardWidthFor(preferred, _workArea.Width);
+        Width = double.NaN;
+    }
+
+    /// <summary>Larghezza della scheda di ricerca per l'area di lavoro data.</summary>
+    internal static double FitCardWidthFor(double preferred, double workWidth)
+    {
+        double available = workWidth > 0 ? Math.Max(180, workWidth - 16) : preferred;
+        return Math.Max(Math.Min(240, available), Math.Min(preferred, available));
+    }
+
+    private double BottomGap()
+    {
+        AppSettings? settings = _settings ?? App.Instance?.Settings;
+        return settings is { ReplaceWindowsTaskbar: true, ReserveTaskbarSpace: true }
+            ? 16
+            : (settings?.DockHeight ?? 62) + 18;
     }
 
     /// <summary>
     /// La finestra cresce con i risultati: se supera l'area di lavoro si accorcia
-    /// prima la lista dei risultati e poi il riquadro intelligente, che scorrono.
-    /// Così i pulsanti e la barra in basso non finiscono fuori dallo schermo.
+    /// prima la lista dei risultati, poi il riquadro intelligente e infine la
+    /// scheda scorre al proprio interno. Così nulla finisce fuori dallo schermo.
     /// </summary>
     private void FitCardHeight()
     {
         if (_workArea.Width <= 0 || !IsLoaded)
             return;
 
-        double maxHeight = Math.Max(220, _workArea.Height - 16);
+        double maxHeight = Math.Max(180, _workArea.Height - BottomGap() - 14);
+        Card.MaxHeight = double.PositiveInfinity;
         ResultList.MaxHeight = 330;
         SmartDetailScroll.MaxHeight = 150;
         UpdateLayout();
         double over = ActualHeight - maxHeight;
-        if (over <= 1)
-            return;
-
-        double cut = Math.Min(over, Math.Max(0, ResultList.MaxHeight - 90));
-        ResultList.MaxHeight -= cut;
-        over -= cut;
         if (over > 1)
-            SmartDetailScroll.MaxHeight = Math.Max(48, SmartDetailScroll.MaxHeight - over);
+        {
+            double cut = Math.Min(over, Math.Max(0, ResultList.MaxHeight - 86));
+            ResultList.MaxHeight -= cut;
+            over -= cut;
+            if (over > 1)
+            {
+                double smartCut = Math.Min(over, Math.Max(0, SmartDetailScroll.MaxHeight - 44));
+                SmartDetailScroll.MaxHeight -= smartCut;
+                over -= smartCut;
+            }
+            UpdateLayout();
+        }
+
+        Card.MaxHeight = maxHeight;
         UpdateLayout();
     }
 
     private void ScheduleFitHeight()
     {
         if (IsLoaded)
-            Dispatcher.InvokeAsync(FitCardHeight, DispatcherPriority.Loaded);
+            Dispatcher.InvokeAsync(() =>
+            {
+                FitCardHeight();
+                if (IsVisible && _workArea.Width > 0)
+                {
+                    double limit = _workArea.Bottom - BottomGap();
+                    if (Top + ActualHeight > limit)
+                        Top = Math.Max(_workArea.Top + 8, limit - ActualHeight);
+                }
+            }, DispatcherPriority.Loaded);
     }
 
     /// <summary>Posiziona la barra sopra la dock, o sotto se la dock è in alto.</summary>
@@ -291,17 +331,20 @@ public partial class LauncherWindow : Window
         if (_workArea.Width <= 0)
             return;
 
-        double gap = appSettings is { ReplaceWindowsTaskbar: true, ReserveTaskbarSpace: true }
-            ? 16
-            : (appSettings?.DockHeight ?? 62) + 18;
+        UpdateLayout();
+        double gap = BottomGap();
+        double width = ActualWidth > 1 ? ActualWidth : Card.Width;
+        double height = ActualHeight > 1 ? ActualHeight : 0;
 
-        Left = _workArea.Left + Math.Max(0, (_workArea.Width - ActualWidth) / 2);
+        Left = Math.Clamp(_workArea.Left + (_workArea.Width - width) / 2,
+            _workArea.Left + 8,
+            Math.Max(_workArea.Left + 8, _workArea.Right - width - 8));
         double top = appSettings?.DockOnTop == true
             ? _workArea.Top + gap
-            : _workArea.Bottom - ActualHeight - gap;
+            : _workArea.Bottom - height - gap;
 
         Top = Math.Clamp(top, _workArea.Top + 8,
-            Math.Max(_workArea.Top + 8, _workArea.Bottom - ActualHeight - 8));
+            Math.Max(_workArea.Top + 8, _workArea.Bottom - height - 8));
     }
 
     /// <summary>
@@ -313,13 +356,14 @@ public partial class LauncherWindow : Window
         if (_workArea.Width <= 0 || !IsVisible)
             return;
 
-        AppSettings? appSettings = _settings ?? App.Instance?.Settings;
-        double gap = appSettings is { ReplaceWindowsTaskbar: true, ReserveTaskbarSpace: true }
-            ? 16
-            : (appSettings?.DockHeight ?? 62) + 18;
+        double gap = BottomGap();
         double limit = _workArea.Bottom - gap;
         if (Top + ActualHeight > limit)
             Top = Math.Max(_workArea.Top + 8, limit - ActualHeight);
+        if (Top < _workArea.Top + 8)
+            Top = _workArea.Top + 8;
+        Left = Math.Clamp(Left, _workArea.Left + 8,
+            Math.Max(_workArea.Left + 8, _workArea.Right - ActualWidth - 8));
     }
 
     /// <summary>
@@ -430,6 +474,7 @@ public partial class LauncherWindow : Window
         SmartDetail.Text = suggestion.Detail;
         SmartHint.Text = suggestion.Command is not null ? "Invio esegue" : "Invio copia";
         SmartCard.Visibility = Visibility.Visible;
+        UpdateEmptyState();
         ScheduleFitHeight();
     }
 
@@ -440,7 +485,20 @@ public partial class LauncherWindow : Window
         SmartCard.Visibility = Visibility.Collapsed;
         SmartTitle.Text = "";
         SmartDetail.Text = "";
+        UpdateEmptyState();
         ScheduleFitHeight();
+    }
+
+    /// <summary>
+    /// "Nessun risultato" compare solo quando non c'è davvero nulla da
+    /// mostrare: né risultati né risposta/comando nella scheda intelligente.
+    /// </summary>
+    private void UpdateEmptyState()
+    {
+        bool show = _results.Count == 0 && _smart is null;
+        if (show && string.IsNullOrWhiteSpace(EmptyText.Text))
+            EmptyText.Text = DefaultEmptyText;
+        EmptyText.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void CancelAi()
@@ -656,8 +714,11 @@ public partial class LauncherWindow : Window
         foreach (AppEntry entry in final)
             IconLoader.Request(entry);
 
-        EmptyText.Text = "Nessun risultato. Prova un'app, un calcolo come 15% di 240, un comando come «dock in alto» o una domanda.";
-        EmptyText.Visibility = _results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyText.Text = query.Length == 0
+            ? "Scrivi per cercare app, file, calcoli o comandi."
+            : DefaultEmptyText;
+        ResultList.Visibility = _results.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        UpdateEmptyState();
         CountText.Text = _results.Count == 0 ? "" : _results.Count == 1 ? "1 risultato" : $"{_results.Count} risultati";
         ScheduleFitHeight();
     }

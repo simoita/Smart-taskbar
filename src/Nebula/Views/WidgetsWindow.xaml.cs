@@ -48,6 +48,10 @@ public partial class WidgetsWindow : Window
     private bool _wifiKnown;
     private bool _wifiSupported;
     private bool _wifiOn;
+    private bool _wifiNeedsLocation;
+    private string _wifiScanMessage = "";
+    private string _wifiConnectedSsid = "";
+    private bool _passwordRevealed;
     private bool _bluetoothKnown;
     private bool _bluetoothSupported;
     private bool _bluetoothOn;
@@ -65,6 +69,7 @@ public partial class WidgetsWindow : Window
     private bool _userMoved;
     private double _preferredWidth = 461;
     private readonly Dictionary<string, TextBlock> _widgetValues = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, TextBlock> _widgetGlyphs = new(StringComparer.OrdinalIgnoreCase);
 
     public WidgetsWindow(DockViewModel dock)
     {
@@ -81,10 +86,12 @@ public partial class WidgetsWindow : Window
             {
                 CpuSpark.Values = dock.Monitor.CpuHistory;
                 UpdateWidgetStripValues();
+                UpdateBatteryVisual();
             }
             else if (_panel == WidgetsPanel.Controls)
             {
                 RefreshControlsLive();
+                UpdateNetworkCardVisual();
             }
         };
         _timer.Start();
@@ -189,6 +196,7 @@ public partial class WidgetsWindow : Window
         CalendarGrid.Children.Clear();
         WidgetStrip.Children.Clear();
         _widgetValues.Clear();
+        _widgetGlyphs.Clear();
         _controls.Dispose();
         DataContext = null;
         Content = null;
@@ -202,7 +210,10 @@ public partial class WidgetsWindow : Window
         Dispatcher.InvokeAsync(() =>
         {
             CpuSpark.Stroke = (Brush)FindResource("C.Accent");
-            NetworkDot.Fill = (Brush)FindResource(_controls.NetworkAvailable ? "C.Success" : "C.TextFaint");
+            UpdateBatteryVisual();
+            UpdateNetworkCardVisual();
+            UpdateWifiVisuals();
+            UpdateBluetoothVisuals();
             StyleTab(WidgetTab, _panel == WidgetsPanel.Widget);
             StyleTab(ControlsTab, _panel == WidgetsPanel.Controls);
             StyleTab(NetworkTab, _panel == WidgetsPanel.Network);
@@ -262,14 +273,15 @@ public partial class WidgetsWindow : Window
             WidgetsPanel.Controls => "Volume, media, rete e luminosità",
             _ => "Reti e dispositivi, senza aprire Windows"
         };
-        // The native frame takes a few pixels on each side; the extra width
-        // keeps the page contents at the size they were designed for.
+        // La Card riempie la finestra: la larghezza del pannello è quella del
+        // contenuto, senza cornice scura né pixel sprecati.
         Width = _panel switch
         {
             WidgetsPanel.Controls when _dock.Settings.QuickControlsCompact => 400,
+            WidgetsPanel.Controls => 450,
             WidgetsPanel.Network => 470,
-            _ => 445
-        } + 16;
+            _ => 440
+        };
         _preferredWidth = Width;
 
         StyleTab(WidgetTab, _panel == WidgetsPanel.Widget);
@@ -349,8 +361,8 @@ public partial class WidgetsWindow : Window
         // like the Start panel.
         Rect work = ScreenGeometry.WorkAreaDip(ScreenGeometry.PanelTarget(
             _dock.Settings.MonitorIndex, _dock.Settings.PanelsFollowDock));
-        MaxWidth = Math.Max(320, work.Width - 24);
-        MaxHeight = Math.Max(180, work.Height - 40);
+        MaxWidth = Math.Max(300, work.Width - 16);
+        MaxHeight = Math.Max(180, work.Height - 32);
         // La larghezza torna ogni volta a quella del pannello scelto: senza
         // questo, dopo uno schermo stretto restava stretta anche su uno grande.
         Width = Math.Min(_preferredWidth, MaxWidth);
@@ -400,12 +412,73 @@ public partial class WidgetsWindow : Window
         BrightnessHint.Text = _controls.BrightnessSupported ? "" : "Questo display non espone la luminosità.";
         BrightnessHint.Visibility = _controls.BrightnessSupported ? Visibility.Collapsed : Visibility.Visible;
 
-        NetworkText.Text = _controls.NetworkText;
-        NetworkText.ToolTip = _controls.NetworkText;
-        NetworkDot.Fill = (Brush)FindResource(_controls.NetworkAvailable ? "C.Success" : "C.TextFaint");
+        UpdateNetworkCardVisual();
+        UpdateBatteryVisual();
         SetControlStatus("");
 
         _suppressControlEvents = false;
+    }
+
+    private Brush BrushForTone(string tone) => (Brush)FindResource(tone switch
+    {
+        "Accent" => "C.AccentText",
+        "Success" => "C.Success",
+        "Warn" => "C.Warn",
+        "Danger" => "C.Danger",
+        "Faint" => "C.TextFaint",
+        "Text" => "C.Text",
+        _ => "C.TextMuted"
+    });
+
+    private void UpdateBatteryVisual()
+    {
+        if (BatteryGlyph is null)
+            return;
+
+        SystemMonitor monitor = _dock.Monitor;
+        bool charging = monitor.BatteryCharging || monitor.BatteryState == "charging";
+        BatteryGlyph.Text = StatusGlyphs.BatteryGlyph(monitor.HasBattery, charging, monitor.BatteryPercent);
+        BatteryGlyph.Foreground = BrushForTone(StatusGlyphs.BatteryTone(
+            monitor.HasBattery, charging, monitor.BatteryPlugged, monitor.BatteryPercent));
+        BatteryStateLabel.Text = !monitor.HasBattery
+            ? "Alimentazione AC"
+            : monitor.BatteryState switch
+            {
+                "charging" => "In carica",
+                "plugged" => "Alimentazione collegata, non in carica",
+                "full" => "Carica",
+                "low" => "Scarica · livello basso",
+                _ => "In scarica"
+            };
+    }
+
+    private void UpdateNetworkCardVisual()
+    {
+        if (NetworkCardGlyph is null)
+            return;
+
+        SystemMonitor monitor = _dock.Monitor;
+        bool available = monitor.NetworkAvailable;
+        NetworkCardGlyph.Text = StatusGlyphs.NetworkGlyph(monitor.NetworkKind);
+        NetworkCardGlyph.Foreground = BrushForTone(StatusGlyphs.NetworkTone(available));
+        NetworkDot.Fill = (Brush)FindResource(available ? "C.Success" : "C.TextFaint");
+
+        string text = _controls.NetworkText;
+        if (!available)
+            text = "Nessuna connessione attiva";
+        else if (string.IsNullOrWhiteSpace(text) ||
+                 text.StartsWith("Rilevatore", StringComparison.Ordinal) ||
+                 text.StartsWith("Nessuna", StringComparison.Ordinal) ||
+                 text.StartsWith("Stato rete", StringComparison.Ordinal))
+            text = monitor.NetworkKind == "wifi" && !string.IsNullOrWhiteSpace(_dock.ConnectedSsid)
+                ? $"Wi-Fi · {_dock.ConnectedSsid}"
+                : monitor.NetworkText;
+
+        if (NetworkText.Text != text)
+        {
+            NetworkText.Text = text;
+            NetworkText.ToolTip = text;
+        }
     }
 
     /// <summary>
@@ -629,6 +702,7 @@ public partial class WidgetsWindow : Window
 
         WidgetStrip.Children.Clear();
         _widgetValues.Clear();
+        _widgetGlyphs.Clear();
 
         var selected = new HashSet<string>(
             _dock.Settings.PanelWidgets ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
@@ -690,6 +764,7 @@ public partial class WidgetsWindow : Window
             tile.MouseLeftButtonUp += (_, _) => OnWidgetTileClick(definition.Id);
             WidgetStrip.Children.Add(tile);
             _widgetValues[definition.Id] = value;
+            _widgetGlyphs[definition.Id] = glyph;
         }
 
         WidgetStrip.Visibility = _widgetValues.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -701,6 +776,7 @@ public partial class WidgetsWindow : Window
         if (_widgetValues.Count == 0)
             return;
 
+        SystemMonitor monitor = _dock.Monitor;
         foreach ((string id, TextBlock value) in _widgetValues)
         {
             value.Text = id switch
@@ -708,16 +784,40 @@ public partial class WidgetsWindow : Window
                 "clock" => $"{_dock.TimeText}  ·  {_dock.DateText}",
                 "date" => _dock.DateText,
                 "calendar" => FirstUpper(DateTime.Today.ToString("dddd d MMMM", Culture)),
-                "stats" => $"{_dock.Monitor.CpuText} CPU  ·  {_dock.Monitor.RamText} RAM",
-                "battery" => _dock.Monitor.BatteryText,
+                "stats" => $"{monitor.CpuText} CPU  ·  {monitor.RamText} RAM",
+                "battery" => monitor.HasBattery ? monitor.BatteryText : "AC",
                 "network" => _controls.NetworkText,
-                "uptime" => _dock.Monitor.Uptime,
-                "disk" => _dock.Monitor.DiskText,
+                "uptime" => monitor.Uptime,
+                "disk" => monitor.DiskText,
                 "media" => "Play / Pausa",
                 "search" => "Apri ricerca",
                 "controls" => "Apri controlli rapidi",
                 _ => ""
             };
+        }
+
+        // Anche i riquadri della striscia widget seguono lo stato reale.
+        bool charging = monitor.BatteryCharging || monitor.BatteryState == "charging";
+        bool playing = _dock.Media.Current?.IsPlaying == true;
+        foreach ((string id, TextBlock glyph) in _widgetGlyphs)
+        {
+            (string text, string tone) = id switch
+            {
+                "battery" => (
+                    StatusGlyphs.BatteryGlyph(monitor.HasBattery, charging, monitor.BatteryPercent),
+                    StatusGlyphs.BatteryTone(monitor.HasBattery, charging, monitor.BatteryPlugged, monitor.BatteryPercent)),
+                "network" => (
+                    StatusGlyphs.NetworkGlyph(monitor.NetworkKind),
+                    StatusGlyphs.NetworkTone(monitor.NetworkAvailable)),
+                "media" => (
+                    playing ? StatusGlyphs.Pause : StatusGlyphs.Play,
+                    _dock.Media.Current is null ? "Default" : playing ? "Accent" : "Warn"),
+                _ => ("", "")
+            };
+            if (text.Length > 0 && glyph.Text != text)
+                glyph.Text = text;
+            if (tone.Length > 0)
+                glyph.Foreground = BrushForTone(tone);
         }
     }
 
@@ -831,6 +931,9 @@ public partial class WidgetsWindow : Window
             if (!wifi.Supported || !wifi.On)
             {
                 _wifiNetworks.Clear();
+                _wifiNeedsLocation = false;
+                _wifiScanMessage = "";
+                _wifiConnectedSsid = "";
                 _lastWifiScan = DateTime.MinValue;
                 return;
             }
@@ -839,15 +942,29 @@ public partial class WidgetsWindow : Window
                 DateTime.UtcNow - _lastWifiScan < TimeSpan.FromSeconds(8))
                 return;
 
-            IReadOnlyList<WifiNetworkItem> networks = await _wireless.ScanWifiAsync();
+            WifiScanOutcome outcome = await _wireless.ScanWifiAsync();
             if (version != _wifiVersion)
                 return;
 
-            _lastWifiScan = DateTime.UtcNow;
-            MergeInto(_wifiNetworks, networks);
-            if (networks.Count == 0 && !string.IsNullOrWhiteSpace(_wireless.LastMessage))
-                SetWirelessStatus(_wireless.LastMessage);
-            else if (networks.Count > 0 && WirelessStatus.Text.StartsWith("Aggiornamento", StringComparison.Ordinal))
+            _wifiNeedsLocation = outcome.NeedsLocation;
+            _wifiScanMessage = outcome.Message ?? "";
+            _wifiConnectedSsid = WirelessPanelService.TryGetConnectedSsid() ?? "";
+            // Se manca la Posizione si riprova a ogni giro: appena l'utente
+            // l'attiva le reti compaiono senza dover riaprire il pannello.
+            _lastWifiScan = outcome.NeedsLocation ? DateTime.MinValue : DateTime.UtcNow;
+            MergeInto(_wifiNetworks, outcome.Networks);
+            if (string.IsNullOrWhiteSpace(_wifiConnectedSsid))
+            {
+                WifiNetworkItem? connected = outcome.Networks.FirstOrDefault(n => n.IsConnected);
+                if (connected is not null)
+                    _wifiConnectedSsid = connected.Name;
+            }
+
+            if (outcome.NeedsLocation && !string.IsNullOrWhiteSpace(outcome.Message))
+                SetWirelessStatus(outcome.Message);
+            else if (outcome.Networks.Count == 0 && !string.IsNullOrWhiteSpace(outcome.Message))
+                SetWirelessStatus(outcome.Message);
+            else if (WirelessStatus.Text.StartsWith("Aggiornamento", StringComparison.Ordinal))
                 SetWirelessStatus("");
         }
         catch (Exception ex)
@@ -950,6 +1067,15 @@ public partial class WidgetsWindow : Window
 
         int count = _wifiNetworks.Count;
         WifiNetworkItem? current = _wifiNetworks.FirstOrDefault(network => network.IsConnected);
+        string connectedName = current?.Name ?? _wifiConnectedSsid;
+        bool connected = _wifiKnown && _wifiSupported && _wifiOn &&
+                         (!string.IsNullOrWhiteSpace(connectedName) || current is not null);
+
+        WifiHeaderGlyph.Text = StatusGlyphs.WifiGlyph(
+            _wifiKnown && _wifiSupported, _wifiOn, connected);
+        WifiHeaderGlyph.Foreground = BrushForTone(!_wifiKnown
+            ? "Default"
+            : StatusGlyphs.WifiTone(_wifiSupported, _wifiOn, connected));
 
         WifiStateText.Text = !_wifiKnown
             ? "Controllo Wi-Fi…"
@@ -957,13 +1083,17 @@ public partial class WidgetsWindow : Window
                 ? "Nessuna scheda Wi-Fi"
                 : !_wifiOn
                     ? "Wi-Fi disattivato"
-                    : current is not null
-                        ? $"Connesso a {current.Name} · {current.Signal}%"
+                    : connected
+                        ? current is not null
+                            ? $"Connesso a {current.Name} · {current.Signal}%"
+                            : $"Connesso a {connectedName}"
                         : _wifiBusy
                             ? count == 0 ? "Ricerca reti…" : "Wi-Fi attivo · aggiorno…"
                             : count > 0
                                 ? count == 1 ? "Wi-Fi attivo · 1 rete" : $"Wi-Fi attivo · {count} reti"
-                                : "Wi-Fi attivo · nessuna rete";
+                                : _wifiNeedsLocation
+                                    ? "Wi-Fi attivo · Posizione necessaria"
+                                    : "Wi-Fi attivo · non connesso";
 
         string empty = !_wifiKnown
             ? ""
@@ -974,13 +1104,23 @@ public partial class WidgetsWindow : Window
                     : _wifiBusy && count == 0
                         ? "Ricerca reti in corso…"
                         : count == 0
-                            ? "Nessuna rete trovata. Premi Aggiorna per cercare di nuovo."
+                            ? _wifiNeedsLocation
+                                ? "Nessuna rete salvata. Attiva la Posizione per vedere le reti vicine."
+                                : !string.IsNullOrWhiteSpace(_wifiScanMessage)
+                                    ? _wifiScanMessage
+                                    : "Nessuna rete trovata. Premi Aggiorna per cercare di nuovo."
                             : "";
 
         WifiEmptyText.Text = empty;
         WifiEmptyText.Visibility = empty.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         WifiListScroller.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         WifiListScroller.MaxHeight = WifiListMaxHeight;
+
+        bool showLocation = _wifiKnown && _wifiSupported && _wifiOn && _wifiNeedsLocation;
+        WifiLocationNotice.Visibility = showLocation ? Visibility.Visible : Visibility.Collapsed;
+        WifiDisconnectButton.Visibility = connected && !_wifiBusy
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
         if (_pendingWifi is not null && _wifiKnown && (!_wifiOn || !_wifiSupported))
             HideWifiPasswordPrompt();
@@ -1024,6 +1164,10 @@ public partial class WidgetsWindow : Window
         BluetoothEmptyText.Visibility = empty.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         BluetoothListScroller.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         BluetoothListScroller.MaxHeight = BluetoothListMaxHeight;
+
+        BluetoothHeaderGlyph.Foreground = BrushForTone(!_bluetoothKnown
+            ? "Default"
+            : StatusGlyphs.BluetoothTone(_bluetoothSupported, _bluetoothOn, connected > 0));
     }
 
     private void SetSwitchSilently(CheckBox box, bool value)
@@ -1073,6 +1217,9 @@ public partial class WidgetsWindow : Window
             {
                 HideWifiPasswordPrompt();
                 _wifiNetworks.Clear();
+                _wifiNeedsLocation = false;
+                _wifiConnectedSsid = "";
+                _wifiScanMessage = "";
                 _lastWifiScan = DateTime.MinValue;
             }
         }
@@ -1081,6 +1228,7 @@ public partial class WidgetsWindow : Window
             _wifiToggleBusy = false;
             WifiSwitch.IsEnabled = _wifiSupported;
             UpdateWifiVisuals();
+            _dock.RefreshWirelessStatus();
         }
 
         if (_wifiOn)
@@ -1132,6 +1280,7 @@ public partial class WidgetsWindow : Window
             _bluetoothToggleBusy = false;
             BluetoothSwitch.IsEnabled = _bluetoothSupported;
             UpdateBluetoothVisuals();
+            _dock.RefreshWirelessStatus();
         }
 
         if (_bluetoothOn)
@@ -1186,7 +1335,11 @@ public partial class WidgetsWindow : Window
             SetWirelessStatus(result.Message);
             if (result.Ok)
             {
+                _wifiConnectedSsid = network.Name;
+                _wifiNeedsLocation = false;
                 _lastWifiScan = DateTime.MinValue;
+                _dock.RefreshWirelessStatus();
+                UpdateWifiVisuals();
                 _ = RefreshWifiAsync(forceScan: true);
             }
         }
@@ -1196,26 +1349,209 @@ public partial class WidgetsWindow : Window
         }
     }
 
+    private void OnWifiNetworkRightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: WifiNetworkItem network } row)
+            return;
+
+        e.Handled = true;
+        var menu = new ContextMenu();
+        if (network.IsConnected)
+        {
+            menu.Items.Add(MenuFactory.Item("Disconnetti", StatusGlyphs.WifiNotConnected,
+                () => _ = DisconnectWifiAsync()));
+        }
+        else
+        {
+            menu.Items.Add(MenuFactory.Item("Connetti", StatusGlyphs.Wifi,
+                () => _ = ConnectFromMenuAsync(network)));
+        }
+
+        if (network.IsSaved)
+        {
+            menu.Items.Add(MenuFactory.Item("Dimentica rete", "\uE74D",
+                () => _ = ForgetWifiWithConfirmAsync(network)));
+        }
+
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MenuFactory.Item("Impostazioni Wi-Fi", "\uE713", () => WirelessPanelService.OpenWifiSettings()));
+        menu.PlacementTarget = row;
+        menu.IsOpen = true;
+    }
+
+    private Task ConnectFromMenuAsync(WifiNetworkItem network)
+    {
+        if (network.IsConnected)
+            return Task.CompletedTask;
+        if (network.IsSecure && !network.IsSaved)
+        {
+            ShowWifiPasswordPrompt(network);
+            return Task.CompletedTask;
+        }
+
+        return ConnectWifiAsync(network);
+    }
+
+    private async void OnDisconnectWifi(object sender, RoutedEventArgs e) => await DisconnectWifiAsync();
+
+    private async Task DisconnectWifiAsync()
+    {
+        if (_wifiConnectBusy)
+            return;
+
+        _wifiConnectBusy = true;
+        WifiDisconnectButton.IsEnabled = false;
+        SetWirelessStatus("Disconnessione…");
+        try
+        {
+            WifiConnectResult result = await _wireless.DisconnectWifiAsync();
+            if (result.Ok)
+            {
+                HideWifiPasswordPrompt();
+                _wifiConnectedSsid = "";
+                _lastWifiScan = DateTime.MinValue;
+                SetWirelessStatus("Wi-Fi disconnesso. Le reti restano disponibili per riconnetterti.");
+                _dock.RefreshWirelessStatus();
+                _ = RefreshWifiAsync(forceScan: true);
+            }
+            else
+            {
+                SetWirelessStatus(result.Message);
+            }
+        }
+        finally
+        {
+            _wifiConnectBusy = false;
+            WifiDisconnectButton.IsEnabled = true;
+            UpdateWifiVisuals();
+        }
+    }
+
+    private async Task ForgetWifiWithConfirmAsync(WifiNetworkItem network)
+    {
+        MessageBoxResult answer = MessageBox.Show(
+            this,
+            $"Dimenticare la rete “{network.Name}”?\n\nLa password salvata verrà rimossa: per riconnetterti servirà inserirla di nuovo.",
+            "Nebula",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes)
+            return;
+
+        await ForgetWifiAsync(network);
+    }
+
+    private async Task ForgetWifiAsync(WifiNetworkItem network)
+    {
+        if (_wifiConnectBusy)
+            return;
+
+        _wifiConnectBusy = true;
+        SetWirelessStatus($"Rimozione di {network.Name}…");
+        try
+        {
+            WifiConnectResult result = await _wireless.ForgetWifiAsync(network.Name);
+            SetWirelessStatus(result.Message);
+            if (result.Ok)
+            {
+                if (string.Equals(_wifiConnectedSsid, network.Name, StringComparison.OrdinalIgnoreCase))
+                    _wifiConnectedSsid = "";
+                _lastWifiScan = DateTime.MinValue;
+                _dock.RefreshWirelessStatus();
+                _ = RefreshWifiAsync(forceScan: true);
+            }
+        }
+        finally
+        {
+            _wifiConnectBusy = false;
+        }
+    }
+
+    private void OnOpenLocationSettings(object sender, RoutedEventArgs e)
+    {
+        WirelessPanelService.OpenLocationSettings();
+        SetWirelessStatus("Attiva «Accesso alla posizione» in Impostazioni di Windows; poi torna qui: le reti si aggiornano da sole.");
+    }
+
     private void ShowWifiPasswordPrompt(WifiNetworkItem network)
     {
         _pendingWifi = network;
+        _passwordRevealed = false;
         WifiPasswordTitle.Text = $"Password per «{network.Name}»";
+        WifiPasswordSubtitle.Text = string.IsNullOrWhiteSpace(network.Auth)
+            ? "Rete protetta · inserisci la password di Windows"
+            : $"Protezione {network.Auth} · inserisci la password di Windows";
         WifiPasswordBox.Password = "";
+        WifiPasswordVisible.Text = "";
+        WifiPasswordBox.Visibility = Visibility.Visible;
+        WifiPasswordVisible.Visibility = Visibility.Collapsed;
+        WifiPasswordRevealButton.Content = "Mostra";
         HideWifiPasswordError();
         WifiPasswordPanel.Visibility = Visibility.Visible;
         Dispatcher.InvokeAsync(() =>
         {
             WifiPasswordPanel.BringIntoView();
-            WifiPasswordBox.Focus();
-            Keyboard.Focus(WifiPasswordBox);
+            FocusPasswordField();
         }, DispatcherPriority.Loaded);
     }
 
     private void HideWifiPasswordPrompt()
     {
         _pendingWifi = null;
+        _passwordRevealed = false;
         WifiPasswordPanel.Visibility = Visibility.Collapsed;
+        WifiPasswordBox.Visibility = Visibility.Visible;
+        WifiPasswordVisible.Visibility = Visibility.Collapsed;
+        WifiPasswordRevealButton.Content = "Mostra";
         HideWifiPasswordError();
+    }
+
+    private void OnWifiPasswordReveal(object sender, RoutedEventArgs e)
+    {
+        _passwordRevealed = !_passwordRevealed;
+        if (_passwordRevealed)
+        {
+            WifiPasswordVisible.Text = WifiPasswordBox.Password;
+            WifiPasswordBox.Visibility = Visibility.Collapsed;
+            WifiPasswordVisible.Visibility = Visibility.Visible;
+            WifiPasswordRevealButton.Content = "Nascondi";
+        }
+        else
+        {
+            WifiPasswordBox.Password = WifiPasswordVisible.Text;
+            WifiPasswordVisible.Visibility = Visibility.Collapsed;
+            WifiPasswordBox.Visibility = Visibility.Visible;
+            WifiPasswordRevealButton.Content = "Mostra";
+        }
+
+        FocusPasswordField();
+    }
+
+    private void FocusPasswordField()
+    {
+        if (_passwordRevealed)
+        {
+            WifiPasswordVisible.Focus();
+            Keyboard.Focus(WifiPasswordVisible);
+            WifiPasswordVisible.CaretIndex = WifiPasswordVisible.Text.Length;
+        }
+        else
+        {
+            WifiPasswordBox.Focus();
+            Keyboard.Focus(WifiPasswordBox);
+        }
+    }
+
+    private string CurrentPasswordText =>
+        _passwordRevealed ? WifiPasswordVisible.Text : WifiPasswordBox.Password;
+
+    private void SelectCurrentPassword()
+    {
+        if (_passwordRevealed)
+            WifiPasswordVisible.SelectAll();
+        else
+            WifiPasswordBox.SelectAll();
     }
 
     private void ShowWifiPasswordError(string message)
@@ -1253,11 +1589,11 @@ public partial class WidgetsWindow : Window
         if (_pendingWifi is not { } network || _wifiConnectBusy)
             return;
 
-        string password = WifiPasswordBox.Password;
+        string password = CurrentPasswordText;
         if (password.Length == 0)
         {
             ShowWifiPasswordError("Inserisci la password.");
-            WifiPasswordBox.Focus();
+            FocusPasswordField();
             return;
         }
 
@@ -1265,7 +1601,7 @@ public partial class WidgetsWindow : Window
         if (!wep && password.Length < 8)
         {
             ShowWifiPasswordError("La password WPA deve avere almeno 8 caratteri.");
-            WifiPasswordBox.Focus();
+            FocusPasswordField();
             return;
         }
 
@@ -1278,16 +1614,21 @@ public partial class WidgetsWindow : Window
             WifiConnectResult result = await _wireless.ConnectWifiAsync(network, password);
             if (result.Ok)
             {
+                string joined = network.Name;
                 HideWifiPasswordPrompt();
+                _wifiConnectedSsid = joined;
+                _wifiNeedsLocation = false;
                 SetWirelessStatus(result.Message);
                 _lastWifiScan = DateTime.MinValue;
+                _dock.RefreshWirelessStatus();
+                UpdateWifiVisuals();
                 _ = RefreshWifiAsync(forceScan: true);
             }
             else
             {
                 ShowWifiPasswordError(result.Message);
-                WifiPasswordBox.Focus();
-                WifiPasswordBox.SelectAll();
+                FocusPasswordField();
+                SelectCurrentPassword();
             }
         }
         finally
@@ -1308,6 +1649,13 @@ public partial class WidgetsWindow : Window
     {
         WirelessPanelService.OpenWifiSettings();
         SetWirelessStatus("Impostazioni Wi-Fi di Windows aperte.");
+    }
+
+    /// <summary>Ricerca reti su richiesta anche dopo un blocco Posizione (selftest/uso diretto).</summary>
+    internal Task RetryWifiScanForTestAsync()
+    {
+        _lastWifiScan = DateTime.MinValue;
+        return RefreshWifiAsync(forceScan: true);
     }
 
     private void OnOpenBluetoothSettings(object sender, RoutedEventArgs e)

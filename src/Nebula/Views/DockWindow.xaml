@@ -8,6 +8,34 @@
         ResizeMode="NoResize" UseLayoutRounding="True" SnapsToDevicePixels="True"
         FontFamily="Segoe UI Variable Text, Segoe UI">
 
+    <Window.Resources>
+        <!-- Glifi di stato: il tono cambia con lo stato del widget (carica, bassa, spento…). -->
+        <Style x:Key="WidgetGlyph" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons" />
+            <Setter Property="Foreground" Value="{DynamicResource C.TextMuted}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding GlyphTone}" Value="Accent">
+                    <Setter Property="Foreground" Value="{DynamicResource C.AccentText}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding GlyphTone}" Value="Success">
+                    <Setter Property="Foreground" Value="{DynamicResource C.Success}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding GlyphTone}" Value="Warn">
+                    <Setter Property="Foreground" Value="{DynamicResource C.Warn}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding GlyphTone}" Value="Danger">
+                    <Setter Property="Foreground" Value="{DynamicResource C.Danger}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding GlyphTone}" Value="Faint">
+                    <Setter Property="Foreground" Value="{DynamicResource C.TextFaint}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding GlyphTone}" Value="Text">
+                    <Setter Property="Foreground" Value="{DynamicResource C.Text}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
     <!--
         Barra "materiale": una lastra piena, illuminata dall'alto, con un bordo
         neutro da 1 px. I livelli sono pochi e ognuno ha un compito:
@@ -297,9 +325,8 @@
                                                             Visibility="Collapsed">
                                                     <Grid>
                                                         <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons"
+                                                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource WidgetGlyph}"
                                                                        FontSize="9.5"
-                                                                       Foreground="{DynamicResource C.TextMuted}"
                                                                        VerticalAlignment="Center" />
                                                             <TextBlock Text="{Binding Label}" FontSize="9"
                                                                        Margin="4,0,0,0"
@@ -330,9 +357,8 @@
                                                 <StackPanel x:Name="TextPart" Orientation="Horizontal"
                                                             VerticalAlignment="Center"
                                                             Visibility="Collapsed">
-                                                    <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons"
+                                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource WidgetGlyph}"
                                                                FontSize="12.5"
-                                                               Foreground="{DynamicResource C.TextMuted}"
                                                                VerticalAlignment="Center" />
                                                     <TextBlock Text="{Binding PrimaryText}" FontSize="11"
                                                                Margin="6,0,0,0"
@@ -366,8 +392,7 @@
                                                 </StackPanel>
 
                                                 <TextBlock x:Name="IconPart" Text="{Binding Glyph}"
-                                                           FontFamily="Segoe Fluent Icons" FontSize="14"
-                                                           Foreground="{DynamicResource C.TextMuted}"
+                                                           Style="{StaticResource WidgetGlyph}" FontSize="14"
                                                            VerticalAlignment="Center"
                                                            Visibility="Collapsed" />
                                             </Grid>
@@ -437,7 +462,7 @@
                                             Click="OnDockButtonClick"
                                             ToolTip="{Binding Description}"
                                             AutomationProperties.Name="{Binding Name}">
-                                        <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons"
+                                        <TextBlock Text="{Binding Glyph}" Style="{StaticResource WidgetGlyph}"
                                                    FontSize="14" />
                                     </Button>
                                 </DataTemplate>

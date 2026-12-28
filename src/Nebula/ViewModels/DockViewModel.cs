@@ -34,6 +34,16 @@ public sealed class DockViewModel : ObservableObject
     private Brush _strokeBrush = Brushes.Transparent;
     private Brush _glowBrush = Brushes.Transparent;
     private int _widgetSensorTick;
+    private readonly WirelessPanelService _wireless = new();
+    private bool _wirelessRefreshing;
+    private int _wirelessTick;
+    private bool _wifiSupported;
+    private bool _wifiOn;
+    private bool _wifiConnected;
+    private string _connectedSsid = "";
+    private bool _bluetoothSupported;
+    private bool _bluetoothOn;
+    private int _bluetoothConnectedCount;
 
     public DockViewModel(AppSettings settings, ThemeEngine theme, WindowTracker tracker, SystemMonitor monitor)
     {
@@ -55,6 +65,8 @@ public sealed class DockViewModel : ObservableObject
             Monitor.Update();
             RefreshWidgetSensors();
             UpdateTaskbarWidgetValues();
+            if (++_wirelessTick % 3 == 0)
+                _ = RefreshWirelessStatusAsync();
         };
 
         Settings.PropertyChanged += OnSettingsChanged;
@@ -70,6 +82,7 @@ public sealed class DockViewModel : ObservableObject
         Media.Start();
         _clockTimer.Start();
         _monitorTimer.Start();
+        _ = RefreshWirelessStatusAsync();
     }
 
     public AppSettings Settings { get; }
@@ -80,6 +93,56 @@ public sealed class DockViewModel : ObservableObject
     public QuickControls Controls { get; }
 
     public ObservableCollection<DockItemViewModel> Items { get; } = new();
+
+    // Stato wireless condiviso con i widget e i pulsanti della barra: le icone
+    // mostrano connesso / attivo non connesso / spento senza aprire il pannello.
+    public bool WifiSupported => _wifiSupported;
+    public bool WifiOn => _wifiOn;
+    public bool WifiConnected => _wifiConnected;
+    public string ConnectedSsid => _connectedSsid;
+    public bool BluetoothSupported => _bluetoothSupported;
+    public bool BluetoothOn => _bluetoothOn;
+    public int BluetoothConnectedCount => _bluetoothConnectedCount;
+
+    /// <summary>Rilegge subito radio e connessioni (dopo un cambio dal pannello Rete).</summary>
+    public void RefreshWirelessStatus() => _ = RefreshWirelessStatusAsync();
+
+    private async Task RefreshWirelessStatusAsync()
+    {
+        if (_wirelessRefreshing)
+            return;
+
+        _wirelessRefreshing = true;
+        try
+        {
+            RadioStateInfo wifi = await _wireless.GetWifiStateAsync().ConfigureAwait(true);
+            RadioStateInfo bluetooth = await _wireless.GetBluetoothStateAsync().ConfigureAwait(true);
+            string? ssid = WirelessPanelService.TryGetConnectedSsid();
+            bool wifiConnected = wifi.Supported && wifi.On &&
+                                 (!string.IsNullOrWhiteSpace(ssid) ||
+                                  (Monitor.NetworkAvailable && Monitor.NetworkKind == "wifi"));
+            int bluetoothConnected = bluetooth.Supported && bluetooth.On
+                ? await _wireless.GetConnectedBluetoothCountAsync().ConfigureAwait(true)
+                : 0;
+
+            _wifiSupported = wifi.Supported;
+            _wifiOn = wifi.On;
+            _wifiConnected = wifiConnected;
+            _connectedSsid = ssid ?? "";
+            _bluetoothSupported = bluetooth.Supported;
+            _bluetoothOn = bluetooth.On;
+            _bluetoothConnectedCount = bluetoothConnected;
+            UpdateTaskbarWidgetValues();
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Wireless status refresh failed: " + ex.Message);
+        }
+        finally
+        {
+            _wirelessRefreshing = false;
+        }
+    }
 
     /// <summary>Widgets rendered directly in the taskbar, in user order.</summary>
     public ObservableCollection<TaskbarWidgetViewModel> TaskbarWidgetItems { get; } = new();
@@ -584,6 +647,51 @@ public sealed class DockViewModel : ObservableObject
     {
         foreach (TaskbarWidgetViewModel widget in TaskbarWidgetItems)
             widget.Apply(this);
+        UpdateDockButtonStates();
+    }
+
+    /// <summary>Allinea i pulsanti extra della dockbar agli stessi stati dei widget.</summary>
+    private void UpdateDockButtonStates()
+    {
+        if (DockButtons.Count == 0)
+            return;
+
+        bool wifiConnected = WifiOn &&
+                             (WifiConnected ||
+                              (Monitor.NetworkAvailable && Monitor.NetworkKind == "wifi"));
+        bool bluetoothConnected = BluetoothOn && BluetoothConnectedCount > 0;
+
+        foreach (DockButtonViewModel button in DockButtons)
+        {
+            switch (button.Id)
+            {
+                case "wifi":
+                    button.SetState(
+                        StatusGlyphs.WifiGlyph(WifiSupported, WifiOn, wifiConnected),
+                        StatusGlyphs.WifiTone(WifiSupported, WifiOn, wifiConnected));
+                    break;
+                case "bluetooth":
+                    button.SetState(
+                        StatusGlyphs.BluetoothGlyph(),
+                        StatusGlyphs.BluetoothTone(BluetoothSupported, BluetoothOn, bluetoothConnected));
+                    break;
+                case "network":
+                    button.SetState(
+                        StatusGlyphs.NetworkGlyph(Monitor.NetworkKind),
+                        StatusGlyphs.NetworkTone(Monitor.NetworkAvailable));
+                    break;
+                case "volume":
+                    button.SetState(
+                        Controls.VolumeSupported && Controls.Muted ? StatusGlyphs.Mute : StatusGlyphs.Volume,
+                        !Controls.VolumeSupported ? "Faint" : Controls.Muted ? "Warn" : "Default");
+                    break;
+                case "media":
+                    bool playing = Media.Current?.IsPlaying == true;
+                    button.SetState(playing ? StatusGlyphs.Pause : StatusGlyphs.Play,
+                        Media.Current is null ? "Default" : playing ? "Accent" : "Warn");
+                    break;
+            }
+        }
     }
 
     /// <summary>

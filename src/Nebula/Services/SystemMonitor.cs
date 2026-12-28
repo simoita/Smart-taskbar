@@ -25,6 +25,11 @@ public sealed class SystemMonitor : ObservableObject
     private double _diskUsage;
     private string _networkText = "Rete";
     private bool _networkAvailable;
+    private string _networkKind = "offline";
+    private int _batteryPercent;
+    private bool _batteryCharging;
+    private bool _batteryPlugged;
+    private string _batteryState = "ac";
 
     public ObservableCollection<double> CpuHistory { get; } = new();
 
@@ -76,6 +81,34 @@ public sealed class SystemMonitor : ObservableObject
         private set => SetProperty(ref _isCharging, value);
     }
 
+    /// <summary>Percentuale della batteria (0–100); 100 quando non c'è batteria.</summary>
+    public int BatteryPercent
+    {
+        get => _batteryPercent;
+        private set => SetProperty(ref _batteryPercent, value);
+    }
+
+    /// <summary>La batteria si sta caricando (alimentazione collegata e carica in corso).</summary>
+    public bool BatteryCharging
+    {
+        get => _batteryCharging;
+        private set => SetProperty(ref _batteryCharging, value);
+    }
+
+    /// <summary>Alimentazione collegata, anche se la batteria non si sta caricando.</summary>
+    public bool BatteryPlugged
+    {
+        get => _batteryPlugged;
+        private set => SetProperty(ref _batteryPlugged, value);
+    }
+
+    /// <summary>ac, charging, plugged, full, low o discharging.</summary>
+    public string BatteryState
+    {
+        get => _batteryState;
+        private set => SetProperty(ref _batteryState, value);
+    }
+
     public string Uptime
     {
         get => _uptime;
@@ -112,6 +145,13 @@ public sealed class SystemMonitor : ObservableObject
     {
         get => _networkAvailable;
         private set => SetProperty(ref _networkAvailable, value);
+    }
+
+    /// <summary>wifi, ethernet, other o offline.</summary>
+    public string NetworkKind
+    {
+        get => _networkKind;
+        private set => SetProperty(ref _networkKind, value);
     }
 
     public SystemMonitor()
@@ -206,12 +246,29 @@ public sealed class SystemMonitor : ObservableObject
         if (!HasBattery)
         {
             BatteryText = "AC";
-            IsCharging = true;
+            BatteryPercent = 100;
+            BatteryCharging = false;
+            BatteryPlugged = status.ACLineStatus == 1;
+            IsCharging = false;
+            BatteryState = "ac";
             return;
         }
 
-        IsCharging = status.ACLineStatus == 1;
-        BatteryText = $"{status.BatteryLifePercent}%";
+        int percent = Math.Clamp((int)status.BatteryLifePercent, 0, 100);
+        bool plugged = status.ACLineStatus == 1;
+        // Il flag 8 di Windows dice "in carica"; al 100% la batteria è piena,
+        // non in carica, anche se l'alimentazione resta collegata.
+        bool charging = (status.BatteryFlag & 8) != 0 && percent < 100;
+        BatteryPercent = percent;
+        BatteryPlugged = plugged;
+        BatteryCharging = charging;
+        IsCharging = charging;
+        BatteryState = charging
+            ? "charging"
+            : plugged
+                ? percent >= 100 ? "full" : "plugged"
+                : percent <= 20 ? "low" : "discharging";
+        BatteryText = $"{percent}%";
     }
 
     private void UpdateDisk()
@@ -246,12 +303,28 @@ public sealed class SystemMonitor : ObservableObject
                                        nic.NetworkInterfaceType != NetworkInterfaceType.Tunnel);
 
             NetworkAvailable = active is not null;
-            NetworkText = active is null ? "Offline" : active.Name;
+            NetworkKind = active?.NetworkInterfaceType switch
+            {
+                null => "offline",
+                NetworkInterfaceType.Wireless80211 => "wifi",
+                NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet or
+                    NetworkInterfaceType.FastEthernetT or NetworkInterfaceType.FastEthernetFx => "ethernet",
+                _ => "other"
+            };
+            NetworkText = active is null
+                ? "Offline"
+                : NetworkKind switch
+                {
+                    "wifi" => "Wi-Fi",
+                    "ethernet" => "Ethernet",
+                    _ => active.Name
+                };
         }
         catch
         {
             NetworkText = "Rete";
             NetworkAvailable = false;
+            NetworkKind = "offline";
         }
     }
 

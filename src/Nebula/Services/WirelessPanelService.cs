@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Enumeration;
 using Windows.Devices.Radios;
+using Windows.Networking.Connectivity;
 
 namespace Nebula.Services;
 
@@ -19,7 +20,18 @@ public sealed record WifiNetworkItem(
     bool IsSaved,
     bool IsSecure,
     string Auth = "",
-    string Encryption = "");
+    string Encryption = "",
+    bool SignalKnown = true);
+
+/// <summary>
+/// Esito della ricerca reti. Da Windows 11 24H2 la posizione è obbligatoria
+/// per vedere le reti vicine: in quel caso NeedsLocation è vero e Networks
+/// contiene almeno i profili salvati, così il pannello resta utilizzabile.
+/// </summary>
+public sealed record WifiScanOutcome(
+    IReadOnlyList<WifiNetworkItem> Networks,
+    bool NeedsLocation,
+    string Message);
 
 public sealed record BluetoothDeviceItem(string Name, string Detail, bool IsConnected);
 
@@ -124,7 +136,7 @@ public sealed class WirelessPanelService
     /// Legge reti, profili salvati e interfaccia in parallelo: tre processi
     /// netsh in fila rendevano l'apertura del pannello lenta il triplo.
     /// </summary>
-    public async Task<IReadOnlyList<WifiNetworkItem>> ScanWifiAsync()
+    public async Task<WifiScanOutcome> ScanWifiAsync()
     {
         Task<NetshResult> scanTask = RunNetshAsync("wlan show networks mode=bssid");
         Task<NetshResult> profilesTask = RunNetshAsync("wlan show profiles");
@@ -134,52 +146,181 @@ public sealed class WirelessPanelService
         NetshResult scan = scanTask.Result;
         NetshResult profiles = profilesTask.Result;
         NetshResult interfaces = interfacesTask.Result;
+        string? winrtSsid = TryGetConnectedSsid();
+        return BuildScanOutcome(scan, profiles, interfaces, winrtSsid);
+    }
 
-        var saved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string line in profiles.Output.Split('\n'))
+    /// <summary>
+    /// Compone l'esito della ricerca dagli output già letti. È separato da
+    /// <see cref="ScanWifiAsync"/> per poter provare il blocco Posizione di
+    /// Windows 11 24H2 e i profili salvati senza eseguire netsh.
+    /// </summary>
+    internal WifiScanOutcome BuildScanOutcome(
+        NetshResult scan, NetshResult profiles, NetshResult interfaces, string? winrtSsid)
+    {
+        List<string> savedList = ParseSavedProfiles(profiles.Output);
+        var saved = new HashSet<string>(savedList, StringComparer.OrdinalIgnoreCase);
+        string current = !string.IsNullOrWhiteSpace(winrtSsid)
+            ? winrtSsid!
+            : ReadCurrentSsid(interfaces.Output);
+
+        bool needsLocation = IsLocationBlocked(scan.Output) || IsLocationBlocked(interfaces.Output);
+        List<WifiNetworkItem> networks = needsLocation
+            ? new List<WifiNetworkItem>()
+            : ParseNetworks(scan.Output, saved, current);
+
+        // Se la ricerca è bloccata (o non restituisce nulla ma ci sono profili
+        // salvati) i profili diventano l'elenco: ci si può comunque collegare e
+        // cambiare rete, con un avviso chiaro sul perché manchino le altre.
+        if (needsLocation || networks.Count == 0 && savedList.Count > 0)
         {
-            int colon = line.IndexOf(':');
-            if (colon < 0 || line.TrimStart().StartsWith("Gruppo", StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            string name = line[(colon + 1)..].Trim();
-            if (name.Length > 0 &&
-                !name.StartsWith("http", StringComparison.OrdinalIgnoreCase) &&
-                !int.TryParse(name, out _))
+            var fallback = new List<WifiNetworkItem>();
+            foreach (string name in savedList)
             {
-                saved.Add(name);
+                bool connected = string.Equals(name, current, StringComparison.OrdinalIgnoreCase);
+                fallback.Add(new WifiNetworkItem(
+                    name,
+                    0,
+                    connected ? "Connessa · reti vicine non visibili" : "Salvata · rete vicina non visibile",
+                    connected ? "Connesso" : "Connetti",
+                    connected,
+                    true,
+                    false,
+                    "",
+                    "",
+                    SignalKnown: false));
             }
+
+            networks = fallback
+                .OrderByDescending(network => network.IsConnected)
+                .ThenBy(network => network.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
         }
 
-        string current = ReadCurrentSsid(interfaces.Output);
-        List<WifiNetworkItem> networks = ParseNetworks(scan.Output, saved, current);
         _lastScan.Clear();
         foreach (WifiNetworkItem network in networks)
             _lastScan[network.Name] = network;
 
-        if (networks.Count > 0)
+        string message = "";
+        if (needsLocation)
         {
-            LastMessage = "";
+            message = "Windows richiede il servizio Posizione per mostrare le reti Wi-Fi vicine. Attivalo per vedere tutte le reti; nel frattempo puoi collegarti a quelle salvate.";
         }
-        else
+        else if (networks.Count == 0)
         {
             if (scan.Output.Contains("wlansvc", StringComparison.OrdinalIgnoreCase) ||
                 scan.Output.Contains("non è in esecuzione", StringComparison.OrdinalIgnoreCase) ||
                 scan.Output.Contains("not running", StringComparison.OrdinalIgnoreCase))
             {
-                LastMessage = "Il servizio Wi-Fi di Windows non è attivo. Avvialo o riavvia il PC.";
+                message = "Il servizio Wi-Fi di Windows non è attivo. Avvialo o riavvia il PC.";
             }
             else if (scan.ExitCode != 0)
             {
-                LastMessage = "Windows non ha restituito reti Wi-Fi. Controlla che il Wi-Fi sia attivo.";
+                message = "Windows non ha restituito reti Wi-Fi. Controlla che il Wi-Fi sia attivo.";
             }
             else
             {
-                LastMessage = "Nessuna rete Wi-Fi trovata nelle vicinanze.";
+                message = "Nessuna rete Wi-Fi trovata nelle vicinanze.";
             }
         }
 
-        return networks;
+        LastMessage = message;
+        return new WifiScanOutcome(networks, needsLocation, message);
+    }
+
+    internal static List<string> ParseSavedProfiles(string output)
+    {
+        var saved = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string rawLine in output.Split('\n'))
+        {
+            string line = rawLine.TrimEnd('\r');
+            int colon = line.IndexOf(':');
+            if (colon < 0 || line.TrimStart().StartsWith("Gruppo", StringComparison.OrdinalIgnoreCase) ||
+                line.TrimStart().StartsWith("Group policy", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string name = line[(colon + 1)..].Trim();
+            if (name.Length > 0 &&
+                !name.StartsWith("http", StringComparison.OrdinalIgnoreCase) &&
+                !name.StartsWith("<", StringComparison.Ordinal) &&
+                !int.TryParse(name, out _) &&
+                seen.Add(name))
+            {
+                saved.Add(name);
+            }
+        }
+
+        return saved;
+    }
+
+    /// <summary>
+    /// Riconosce il messaggio con cui Windows 11 24H2+ nega l'elenco reti
+    /// quando il servizio Posizione è spento ("...need location permission...",
+    /// "Access is denied" / "...autorizzazione per la posizione... Accesso negato").
+    /// </summary>
+    internal static bool IsLocationBlocked(string output)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+            return false;
+
+        string text = output.ToLowerInvariant();
+        if (text.Contains("access is denied", StringComparison.Ordinal) ||
+            text.Contains("accesso negato", StringComparison.Ordinal))
+            return true;
+
+        bool location = text.Contains("location", StringComparison.Ordinal) ||
+                        text.Contains("posizione", StringComparison.Ordinal) ||
+                        text.Contains("geolocal", StringComparison.Ordinal) ||
+                        text.Contains("localisation", StringComparison.Ordinal) ||
+                        text.Contains("ubicaci", StringComparison.Ordinal) ||
+                        text.Contains("standort", StringComparison.Ordinal) ||
+                        text.Contains("位置情報", StringComparison.Ordinal);
+        bool permission = text.Contains("permission", StringComparison.Ordinal) ||
+                          text.Contains("consent", StringComparison.Ordinal) ||
+                          text.Contains("servizi", StringComparison.Ordinal) ||
+                          text.Contains("services", StringComparison.Ordinal) ||
+                          text.Contains("autorizzazione", StringComparison.Ordinal) ||
+                          text.Contains("negato", StringComparison.Ordinal) ||
+                          text.Contains("denied", StringComparison.Ordinal);
+        return location && permission;
+    }
+
+    /// <summary>
+    /// SSID connesso letto dall'API di connettività (non richiede la posizione,
+    /// a differenza di netsh show interfaces su Windows 11 24H2+). Restituisce
+    /// stringa vuota se non c'è una connessione Wi-Fi, null se l'API non risponde.
+    /// </summary>
+    public static string? TryGetConnectedSsid()
+    {
+        try
+        {
+            ConnectionProfile? profile = NetworkInformation.GetInternetConnectionProfile();
+            if (profile?.IsWlanConnectionProfile == true)
+            {
+                string? ssid = profile.WlanConnectionProfileDetails?.GetConnectedSsid();
+                if (!string.IsNullOrWhiteSpace(ssid))
+                    return ssid;
+            }
+
+            foreach (ConnectionProfile candidate in NetworkInformation.GetConnectionProfiles())
+            {
+                if (candidate.IsWlanConnectionProfile &&
+                    candidate.GetNetworkConnectivityLevel() != NetworkConnectivityLevel.None)
+                {
+                    string? ssid = candidate.WlanConnectionProfileDetails?.GetConnectedSsid();
+                    if (!string.IsNullOrWhiteSpace(ssid))
+                        return ssid;
+                }
+            }
+
+            return "";
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Connected SSID read failed: " + ex.Message);
+            return null;
+        }
     }
 
     /// <summary>
@@ -189,6 +330,38 @@ public sealed class WirelessPanelService
     /// rifiuta il profilo o l'associazione, il profilo appena creato viene
     /// rimosso, così un errore di battitura non lascia una rete salvata rotta.
     /// </summary>
+    /// <summary>Scollega la rete Wi-Fi corrente senza cancellare il profilo.</summary>
+    public async Task<WifiConnectResult> DisconnectWifiAsync()
+    {
+        LastMessage = "";
+        NetshResult result = await RunNetshAsync("wlan disconnect");
+        if (result.ExitCode != 0)
+        {
+            string message = IsLocationBlocked(result.Output)
+                ? "Windows non consente la disconnessione senza il servizio Posizione."
+                : "Windows non ha disconnesso il Wi-Fi. Riprova.";
+            LastMessage = message;
+            return new WifiConnectResult(false, message);
+        }
+
+        return new WifiConnectResult(true, "Wi-Fi disconnesso.");
+    }
+
+    /// <summary>Dimentica un profilo Wi-Fi salvato (rete e password).</summary>
+    public async Task<WifiConnectResult> ForgetWifiAsync(string ssid)
+    {
+        LastMessage = "";
+        NetshResult result = await DeleteProfileAsync(ssid);
+        if (result.ExitCode != 0)
+        {
+            return new WifiConnectResult(false,
+                $"Windows non ha rimosso il profilo di «{ssid}». Potrebbe essere gestito dal sistema.");
+        }
+
+        _lastScan.Remove(ssid);
+        return new WifiConnectResult(true, $"Profilo di «{ssid}» rimosso.");
+    }
+
     public async Task<WifiConnectResult> ConnectWifiAsync(WifiNetworkItem network, string? password = null)
     {
         LastMessage = "";
@@ -213,6 +386,8 @@ public sealed class WirelessPanelService
 
         bool open = !network.IsSecure;
         bool wep = !open && IsWepSecurity(network.Auth, network.Encryption);
+        bool wpa3 = !open && !wep && IsWpa3Security(network.Auth) &&
+                    !network.Auth.Contains("WPA2", StringComparison.OrdinalIgnoreCase);
         if (!open)
         {
             if (string.IsNullOrEmpty(password))
@@ -227,7 +402,7 @@ public sealed class WirelessPanelService
         bool addedProfile = false;
         try
         {
-            string xml = BuildWifiProfile(network.Name, open ? null : password, wep);
+            string xml = BuildWifiProfile(network.Name, open ? null : password, wep, wpa3);
             await File.WriteAllTextAsync(profilePath, xml, Encoding.UTF8);
             NetshResult added = await RunNetshAsync(
                 $"wlan add profile filename=\"{profilePath}\" user=current");
@@ -280,6 +455,23 @@ public sealed class WirelessPanelService
     /// Windows has no generic "connect this device" API for every profile, so
     /// the panel shows the state and hands pairing/management to the system.
     /// </summary>
+    /// <summary>Numero di dispositivi Bluetooth attualmente connessi (per l'icona di stato).</summary>
+    public async Task<int> GetConnectedBluetoothCountAsync()
+    {
+        try
+        {
+            string selector = BluetoothDevice.GetDeviceSelectorFromConnectionStatus(
+                BluetoothConnectionStatus.Connected);
+            DeviceInformationCollection devices = await DeviceInformation.FindAllAsync(selector);
+            return devices.Count(device => !string.IsNullOrWhiteSpace(device.Name));
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Bluetooth connected count failed: " + ex.Message);
+            return 0;
+        }
+    }
+
     public async Task<IReadOnlyList<BluetoothDeviceItem>> GetBluetoothDevicesAsync()
     {
         var result = new List<BluetoothDeviceItem>();
@@ -338,6 +530,21 @@ public sealed class WirelessPanelService
         catch (Exception ex)
         {
             Log.Write("Bluetooth settings could not open: " + ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>Apre la pagina Posizione di Windows, necessaria a netsh su Windows 11 24H2+.</summary>
+    public static bool OpenLocationSettings()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("ms-settings:privacy-location") { UseShellExecute = true });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Location settings could not open: " + ex.Message);
             return false;
         }
     }
@@ -432,6 +639,10 @@ public sealed class WirelessPanelService
     internal static bool IsWepSecurity(string auth, string encryption) =>
         auth.Contains("wep", StringComparison.OrdinalIgnoreCase) ||
         encryption.Contains("wep", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsWpa3Security(string auth) =>
+        auth.Contains("WPA3", StringComparison.OrdinalIgnoreCase) ||
+        auth.Contains("SAE", StringComparison.OrdinalIgnoreCase);
 
     internal static List<WifiNetworkItem> ParseNetworks(
         string output, HashSet<string> saved, string current)
@@ -533,10 +744,10 @@ public sealed class WirelessPanelService
     /// le reti WPA2/WPA3 di transizione) o WEP. I caratteri speciali della
     /// password vengono codificati per l'XML.
     /// </summary>
-    internal static string BuildWifiProfile(string ssid, string? password, bool wep = false)
+    internal static string BuildWifiProfile(string ssid, string? password, bool wep = false, bool wpa3 = false)
     {
         string name = SecurityElement.Escape(ssid) ?? "";
-        string auth = password is null || wep ? "open" : "WPA2PSK";
+        string auth = password is null || wep ? "open" : wpa3 ? "WPA3SAE" : "WPA2PSK";
         string encryption = password is null ? "none" : wep ? "WEP" : "AES";
 
         var builder = new StringBuilder();
@@ -576,8 +787,16 @@ public sealed class WirelessPanelService
         int waited = 0;
         while (waited < timeoutMs)
         {
-            await Task.Delay(450);
-            waited += 450;
+            await Task.Delay(350);
+            waited += 350;
+
+            // Prima l'API di connettività (funziona anche con la Posizione
+            // spenta), poi netsh come conferma dove è disponibile.
+            string? quick = TryGetConnectedSsid();
+            if (!string.IsNullOrEmpty(quick) &&
+                string.Equals(quick, ssid, StringComparison.OrdinalIgnoreCase))
+                return true;
+
             NetshResult interfaces = await RunNetshAsync("wlan show interfaces");
             if (string.Equals(ReadCurrentSsid(interfaces.Output), ssid, StringComparison.OrdinalIgnoreCase))
                 return true;
@@ -586,7 +805,7 @@ public sealed class WirelessPanelService
         return false;
     }
 
-    private static Task DeleteProfileAsync(string ssid) =>
+    private static Task<NetshResult> DeleteProfileAsync(string ssid) =>
         RunNetshAsync($"wlan delete profile name=\"{CleanNetshName(ssid)}\"");
 
     private static string CleanNetshName(string name) => name.Replace("\"", "").Trim();
@@ -619,5 +838,5 @@ public sealed class WirelessPanelService
         }
     });
 
-    private readonly record struct NetshResult(int ExitCode, string Output);
+    internal readonly record struct NetshResult(int ExitCode, string Output);
 }

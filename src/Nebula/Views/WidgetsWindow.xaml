@@ -6,7 +6,7 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Nebula Widgets" Width="440" SizeToContent="Height"
         WindowStyle="None" AllowsTransparency="False"
-        Background="{DynamicResource C.Bg}"
+        Background="{DynamicResource S.CardBg}"
         ShowInTaskbar="True" ResizeMode="NoResize"
         WindowStartupLocation="Manual" UseLayoutRounding="True" SnapsToDevicePixels="True"
         FontFamily="{DynamicResource S.FontFamily}">
@@ -31,7 +31,7 @@
 
     <!-- Pannello (440–486 DIP): scheda materiale, tre schede a segmenti in alto,
          sezioni come superfici tonali con bordo a filo. -->
-    <Border x:Name="Card" Margin="10"
+    <Border x:Name="Card" Margin="0"
             CornerRadius="{DynamicResource S.CardRadius}"
             Padding="{DynamicResource S.CardPadding}"
             Background="{DynamicResource S.CardBg}" BorderBrush="{DynamicResource S.CardBorder}"
@@ -196,14 +196,14 @@
                                 <Grid x:Name="BatteryRow" Margin="0,10,0,0"
                                       Visibility="{Binding Settings.ShowBattery, Converter={StaticResource BoolVis}}">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="&#xE7E8;" FontFamily="Segoe Fluent Icons" FontSize="11"
+                                        <TextBlock x:Name="BatteryGlyph" Text="&#xE83F;"
+                                                   FontFamily="Segoe Fluent Icons" FontSize="12"
                                                    Foreground="{DynamicResource C.TextMuted}" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding Monitor.BatteryText}" FontSize="11"
-                                                   Margin="6,0,0,0" Foreground="{DynamicResource C.Text}"
-                                                   VerticalAlignment="Center" />
-                                        <TextBlock Text="batteria" FontSize="9.5" Margin="5,0,0,0"
-                                                   Foreground="{DynamicResource C.TextMuted}"
-                                                   VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Monitor.BatteryText}" FontSize="11.5"
+                                                   FontWeight="SemiBold" Margin="6,0,0,0"
+                                                   Foreground="{DynamicResource C.Text}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="BatteryStateLabel" FontSize="9.5" Margin="6,0,0,0"
+                                                   Foreground="{DynamicResource C.TextMuted}" VerticalAlignment="Center" />
                                     </StackPanel>
                                     <TextBlock Text="Aggiornato in tempo reale" HorizontalAlignment="Right"
                                                FontSize="9" Foreground="{DynamicResource C.TextFaint}"
@@ -298,7 +298,7 @@
                                                 Foreground="{DynamicResource C.OnPrimaryContainer}"
                                                 ToolTip="Play / Pausa" Click="OnPlayPauseMedia"
                                                 AutomationProperties.Name="Media play pausa">
-                                            <TextBlock Text="&#xE768;" FontFamily="Segoe Fluent Icons" FontSize="16" />
+                                            <TextBlock x:Name="MediaPlayGlyph" Text="&#xE768;" FontFamily="Segoe Fluent Icons" FontSize="16" />
                                         </Button>
                                         <Button Style="{StaticResource IconButton}" Width="40" Height="34"
                                                 ToolTip="Successiva" Click="OnNextMedia"
@@ -323,7 +323,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <Border Width="26" Height="26" CornerRadius="8"
                                             Background="{DynamicResource C.PrimaryContainer}">
-                                        <TextBlock Text="&#xE774;" FontFamily="Segoe Fluent Icons" FontSize="12"
+                                        <TextBlock x:Name="NetworkCardGlyph" Text="&#xF384;" FontFamily="Segoe Fluent Icons" FontSize="12"
                                                    Foreground="{DynamicResource C.OnPrimaryContainer}"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
@@ -407,18 +407,18 @@
                             <StackPanel>
                                 <Grid>
                                     <StackPanel Orientation="Horizontal">
-                                        <Border Width="26" Height="26" CornerRadius="8"
+                                        <Border Width="34" Height="34" CornerRadius="10"
                                                 Background="{DynamicResource C.PrimaryContainer}">
-                                            <TextBlock Text="&#xE701;" FontFamily="Segoe Fluent Icons" FontSize="12"
+                                            <TextBlock x:Name="WifiHeaderGlyph" Text="&#xE701;" FontFamily="Segoe Fluent Icons" FontSize="15"
                                                        Foreground="{DynamicResource C.OnPrimaryContainer}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
-                                        <StackPanel Margin="9,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="Wi-Fi" FontSize="13" FontWeight="SemiBold"
+                                        <StackPanel Margin="10,0,8,0" VerticalAlignment="Center">
+                                            <TextBlock Text="Wi-Fi" FontSize="13.5" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource C.Text}" />
                                             <TextBlock x:Name="WifiStateText" Text="Controllo Wi-Fi…"
                                                        FontSize="10" Foreground="{DynamicResource C.TextMuted}"
-                                                       Margin="0,1,0,0" MaxWidth="290" HorizontalAlignment="Left"
+                                                       Margin="0,1,0,0" MaxWidth="270" HorizontalAlignment="Left"
                                                        TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </StackPanel>
@@ -427,56 +427,109 @@
                                               Click="OnWifiToggle" AutomationProperties.Name="Attiva Wi-Fi" />
                                 </Grid>
 
+                                <!-- Posizione: su Windows 11 24H2+ serve per vedere le reti vicine. -->
+                                <Border x:Name="WifiLocationNotice" Visibility="Collapsed"
+                                        Background="{DynamicResource C.SurfaceLow}"
+                                        BorderBrush="{DynamicResource C.Warn}" BorderThickness="1"
+                                        CornerRadius="{DynamicResource S.ControlRadius}"
+                                        Padding="11,9,11,10" Margin="0,10,0,0">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE81D;" FontFamily="Segoe Fluent Icons" FontSize="11.5"
+                                                       Foreground="{DynamicResource C.Warn}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Posizione disattivata" FontSize="11.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource C.Text}" Margin="7,0,0,0"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="WifiLocationText"
+                                                   Text="Windows mostra le reti vicine solo con il servizio Posizione attivo. Le reti salvate restano disponibili."
+                                                   FontSize="10.5" Foreground="{DynamicResource C.TextMuted}"
+                                                   TextWrapping="Wrap" Margin="0,5,0,0" />
+                                        <Button x:Name="WifiLocationButton" Style="{StaticResource GhostButton}"
+                                                Padding="10,6" FontSize="11" HorizontalAlignment="Left"
+                                                Margin="0,8,0,0" Click="OnOpenLocationSettings"
+                                                AutomationProperties.Name="Apri impostazioni Posizione">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE81D;" FontFamily="Segoe Fluent Icons" FontSize="10.5"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Text="Apri Posizione" Margin="6,0,0,0" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+
                                 <!-- Password per una rete protetta non ancora salvata. -->
                                 <Border x:Name="WifiPasswordPanel" Visibility="Collapsed"
-                                        Background="{DynamicResource C.SurfaceLow}"
-                                        BorderBrush="{DynamicResource C.OutlineVariant}"
-                                        BorderThickness="1" CornerRadius="{DynamicResource S.ControlRadius}"
-                                        Padding="11,9,11,10" Margin="0,10,0,2">
+                                        Background="{DynamicResource C.SurfaceHigh}"
+                                        BorderBrush="{DynamicResource C.Accent}" BorderThickness="1"
+                                        CornerRadius="{DynamicResource S.InnerRadius}"
+                                        Padding="12,10,12,11" Margin="0,10,0,0">
                                     <StackPanel>
                                         <Grid>
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="&#xE72E;" FontFamily="Segoe Fluent Icons" FontSize="10.5"
-                                                           Foreground="{DynamicResource C.AccentText}"
-                                                           VerticalAlignment="Center" />
-                                                <TextBlock x:Name="WifiPasswordTitle" Text="Password Wi-Fi"
-                                                           FontSize="11.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource C.Text}"
-                                                           Margin="6,0,0,0" VerticalAlignment="Center"
-                                                           MaxWidth="300" TextTrimming="CharacterEllipsis" />
+                                                <Border Width="28" Height="28" CornerRadius="8"
+                                                        Background="{DynamicResource C.PrimaryContainer}">
+                                                    <TextBlock Text="&#xE72E;" FontFamily="Segoe Fluent Icons" FontSize="11.5"
+                                                               Foreground="{DynamicResource C.OnPrimaryContainer}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel Margin="8,0,30,0" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="WifiPasswordTitle" Text="Password Wi-Fi"
+                                                               FontSize="12" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource C.Text}"
+                                                               MaxWidth="280" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock x:Name="WifiPasswordSubtitle"
+                                                               Text="Rete protetta · inserisci la password di Windows"
+                                                               FontSize="9.5" Foreground="{DynamicResource C.TextMuted}"
+                                                               Margin="0,1,0,0" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
                                             </StackPanel>
                                             <Button Style="{StaticResource IconButton}" Width="24" Height="24"
-                                                    HorizontalAlignment="Right" Click="OnWifiPasswordCancel"
+                                                    HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                    Click="OnWifiPasswordCancel"
                                                     ToolTip="Annulla" AutomationProperties.Name="Annulla password">
                                                 <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons" FontSize="10" />
                                             </Button>
                                         </Grid>
-                                        <Grid Margin="0,8,0,0">
+                                        <Grid Margin="0,9,0,0">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <PasswordBox x:Name="WifiPasswordBox" Style="{StaticResource PasswordInput}"
+                                            <Grid>
+                                                <PasswordBox x:Name="WifiPasswordBox" Style="{StaticResource PasswordInput}"
+                                                             KeyDown="OnWifiPasswordKeyDown"
+                                                             AutomationProperties.Name="Password Wi-Fi" />
+                                                <TextBox x:Name="WifiPasswordVisible" Style="{StaticResource Input}"
+                                                         Padding="10,7" FontSize="12.5" Visibility="Collapsed"
                                                          KeyDown="OnWifiPasswordKeyDown"
-                                                         AutomationProperties.Name="Password Wi-Fi" />
-                                            <Button x:Name="WifiPasswordConnectButton" Grid.Column="1"
+                                                         AutomationProperties.Name="Password Wi-Fi visibile" />
+                                            </Grid>
+                                            <Button x:Name="WifiPasswordRevealButton" Grid.Column="1"
+                                                    Content="Mostra" Style="{StaticResource GhostButton}"
+                                                    Padding="9,6" FontSize="10.5" Margin="6,0,0,0"
+                                                    Click="OnWifiPasswordReveal"
+                                                    ToolTip="Mostra o nascondi la password" />
+                                            <Button x:Name="WifiPasswordConnectButton" Grid.Column="2"
                                                     Content="Connetti" Style="{StaticResource PrimaryButton}"
-                                                    Padding="13,7" FontSize="11.5" Margin="8,0,0,0"
+                                                    Padding="12,7" FontSize="11.5" Margin="6,0,0,0"
                                                     Click="OnWifiPasswordConnect" />
                                         </Grid>
                                         <TextBlock x:Name="WifiPasswordError" FontSize="10.5"
-                                                   Foreground="{DynamicResource C.Danger}" Margin="0,6,0,0"
+                                                   Foreground="{DynamicResource C.Danger}" Margin="0,7,0,0"
                                                    TextWrapping="Wrap" Visibility="Collapsed" />
                                     </StackPanel>
                                 </Border>
 
-                                <ScrollViewer x:Name="WifiListScroller" MaxHeight="236" Margin="0,8,0,0"
+                                <ScrollViewer x:Name="WifiListScroller" MaxHeight="236" Margin="0,10,0,0"
                                               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                               Focusable="False">
                                     <ItemsControl x:Name="WifiList">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Button Tag="{Binding}" Click="OnWifiNetworkClick">
+                                                <Button Tag="{Binding}" Click="OnWifiNetworkClick"
+                                                        MouseRightButtonUp="OnWifiNetworkRightClick">
                                                     <Button.Style>
                                                         <Style TargetType="Button" BasedOn="{StaticResource NetworkRowButton}">
                                                             <Style.Triggers>
@@ -494,9 +547,18 @@
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
-                                                        <controls:SignalBars Value="{Binding Signal}" Style="{StaticResource SignalBarFill}"
-                                                                             Width="18" Height="14" VerticalAlignment="Center" />
-                                                        <StackPanel Grid.Column="1" Margin="11,0,8,0" VerticalAlignment="Center">
+                                                        <Grid Width="24" Height="20" VerticalAlignment="Center">
+                                                            <controls:SignalBars Value="{Binding Signal}"
+                                                                                 Style="{StaticResource SignalBarFill}"
+                                                                                 Width="18" Height="14"
+                                                                                 HorizontalAlignment="Left"
+                                                                                 Visibility="{Binding SignalKnown, Converter={StaticResource BoolVis}}" />
+                                                            <TextBlock Text="&#xE701;" FontFamily="Segoe Fluent Icons" FontSize="14"
+                                                                       Foreground="{DynamicResource C.TextMuted}"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                       Visibility="{Binding SignalKnown, Converter={StaticResource InverseBoolVis}}" />
+                                                        </Grid>
+                                                        <StackPanel Grid.Column="1" Margin="8,0,8,0" VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
                                                                        TextTrimming="CharacterEllipsis" />
                                                             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
@@ -525,18 +587,30 @@
                                 <TextBlock x:Name="WifiEmptyText" Style="{StaticResource T.Caption}" FontSize="10.5"
                                            Margin="2,6,0,2" Visibility="Collapsed" />
 
-                                <Border Height="1" Background="{DynamicResource C.Divider}" Margin="0,8,0,8" />
+                                <Border Height="1" Background="{DynamicResource C.Divider}" Margin="0,9,0,8" />
                                 <Grid>
-                                    <Button x:Name="WifiRefreshButton" Style="{StaticResource GhostButton}"
-                                            Padding="9,5" FontSize="11" HorizontalAlignment="Left"
-                                            Click="OnRefreshWireless" AutomationProperties.Name="Aggiorna reti Wi-Fi"
-                                            ToolTip="Cerca di nuovo le reti">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="10.5"
-                                                       VerticalAlignment="Center" />
-                                            <TextBlock Text="Aggiorna" Margin="6,0,0,0" />
-                                        </StackPanel>
-                                    </Button>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="WifiRefreshButton" Style="{StaticResource GhostButton}"
+                                                Padding="9,5" FontSize="11"
+                                                Click="OnRefreshWireless" AutomationProperties.Name="Aggiorna reti Wi-Fi"
+                                                ToolTip="Cerca di nuovo le reti">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="10.5"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Text="Aggiorna" Margin="6,0,0,0" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="WifiDisconnectButton" Style="{StaticResource GhostButton}"
+                                                Padding="9,5" FontSize="11" Margin="6,0,0,0" Visibility="Collapsed"
+                                                Click="OnDisconnectWifi" AutomationProperties.Name="Disconnetti Wi-Fi"
+                                                ToolTip="Scollega la rete Wi-Fi corrente">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE8CD;" FontFamily="Segoe Fluent Icons" FontSize="10.5"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Text="Disconnetti" Margin="6,0,0,0" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
                                     <Button Style="{StaticResource GhostButton}" Padding="9,5" FontSize="11"
                                             HorizontalAlignment="Right" Click="OnOpenWifiSettings"
                                             AutomationProperties.Name="Impostazioni Wi-Fi">
@@ -558,18 +632,18 @@
                             <StackPanel>
                                 <Grid>
                                     <StackPanel Orientation="Horizontal">
-                                        <Border Width="26" Height="26" CornerRadius="8"
+                                        <Border Width="34" Height="34" CornerRadius="10"
                                                 Background="{DynamicResource C.PrimaryContainer}">
-                                            <TextBlock Text="&#xE702;" FontFamily="Segoe Fluent Icons" FontSize="12"
+                                            <TextBlock x:Name="BluetoothHeaderGlyph" Text="&#xE702;" FontFamily="Segoe Fluent Icons" FontSize="15"
                                                        Foreground="{DynamicResource C.OnPrimaryContainer}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
-                                        <StackPanel Margin="9,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="Bluetooth" FontSize="13" FontWeight="SemiBold"
+                                        <StackPanel Margin="10,0,8,0" VerticalAlignment="Center">
+                                            <TextBlock Text="Bluetooth" FontSize="13.5" FontWeight="SemiBold"
                                                        Foreground="{DynamicResource C.Text}" />
                                             <TextBlock x:Name="BluetoothStateText" Text="Controllo Bluetooth…"
                                                        FontSize="10" Foreground="{DynamicResource C.TextMuted}"
-                                                       Margin="0,1,0,0" MaxWidth="290" HorizontalAlignment="Left"
+                                                       Margin="0,1,0,0" MaxWidth="270" HorizontalAlignment="Left"
                                                        TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </StackPanel>
@@ -578,7 +652,7 @@
                                               Click="OnBluetoothToggle" AutomationProperties.Name="Attiva Bluetooth" />
                                 </Grid>
 
-                                <ScrollViewer x:Name="BluetoothListScroller" MaxHeight="146" Margin="0,8,0,0"
+                                <ScrollViewer x:Name="BluetoothListScroller" MaxHeight="146" Margin="0,10,0,0"
                                               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                               Focusable="False">
                                     <ItemsControl x:Name="BluetoothList">
@@ -602,18 +676,33 @@
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
-                                                        <Border Width="26" Height="26" CornerRadius="8"
+                                                        <Border Width="28" Height="28" CornerRadius="8"
                                                                 Background="{DynamicResource C.PrimaryContainer}">
-                                                            <TextBlock Text="&#xE702;" FontFamily="Segoe Fluent Icons" FontSize="11"
+                                                            <TextBlock Text="&#xE702;" FontFamily="Segoe Fluent Icons" FontSize="12"
                                                                        Foreground="{DynamicResource C.OnPrimaryContainer}"
                                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                         </Border>
-                                                        <StackPanel Grid.Column="1" Margin="11,0,8,0" VerticalAlignment="Center">
+                                                        <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
                                                                        TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Text="{Binding Detail}" FontSize="10"
-                                                                       Foreground="{DynamicResource C.TextMuted}"
-                                                                       Margin="0,2,0,0" />
+                                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                                <Ellipse Width="6" Height="6" VerticalAlignment="Center"
+                                                                         Fill="{DynamicResource C.Success}"
+                                                                         Visibility="{Binding IsConnected, Converter={StaticResource BoolVis}}" />
+                                                                <TextBlock Text="{Binding Detail}" FontSize="10"
+                                                                           Foreground="{DynamicResource C.TextMuted}" Margin="0,0,0,0">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Margin" Value="0,0,0,0" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                                                                                    <Setter Property="Margin" Value="5,0,0,0" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </StackPanel>
                                                         </StackPanel>
                                                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                                             <TextBlock Text="Gestisci" FontSize="10.5" FontWeight="SemiBold"
@@ -631,7 +720,7 @@
                                 <TextBlock x:Name="BluetoothEmptyText" Style="{StaticResource T.Caption}" FontSize="10.5"
                                            Margin="2,6,0,2" Visibility="Collapsed" />
 
-                                <Border Height="1" Background="{DynamicResource C.Divider}" Margin="0,8,0,8" />
+                                <Border Height="1" Background="{DynamicResource C.Divider}" Margin="0,9,0,8" />
                                 <Grid>
                                     <Button x:Name="BluetoothRefreshButton" Style="{StaticResource GhostButton}"
                                             Padding="9,5" FontSize="11" HorizontalAlignment="Left"

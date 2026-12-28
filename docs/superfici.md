@@ -4,7 +4,7 @@ Nebula usa le superfici già presenti nella dock, non processi o finestre WPF ag
 
 - **Widget**, **Controlli rapidi** e **Rete** condividono la stessa `WidgetsWindow` con tre schede. Aprendo una scheda si riusa la finestra già creata; chiudendola si fermano timer e risorse della scheda.
 - **Ricerca** usa la `LauncherWindow` esistente. Cerca app del menu Start e, se attivo, finestre aperte tramite `WindowTracker`.
-- **Start** (tasto Windows) usa un solo `StartPanelWindow`, creato in anticipo con `DispatcherPriority.ApplicationIdle` e poi riusato: alla chiusura viene nascosto, non distrutto. A ogni apertura torna al centro dello schermo attivo, sopra ogni altra finestra (anche *topmost*), con la ricerca vuota e il fuoco già nel campo, prima che parta l'animazione; se il fuoco non fosse ancora arrivato, il primo tasto premuto lo porta nella ricerca invece di perdersi. L'ingresso è una dissolvenza breve con salita e scala morbide, senza rimbalzi né icone in ritardo.
+- **Start** (tasto Windows) usa un solo `StartPanelWindow`, creato in anticipo con `DispatcherPriority.ApplicationIdle` e poi riusato: alla chiusura viene nascosto, non distrutto. È una scheda piena 790×640 senza cornice scura, con intestazione e orologio, campo di ricerca unico, due colonne (fissate a sinistra; consigliati e strumenti a destra) e piede con utente e alimentazione; sugli schermi più piccoli si riduce in proporzione per restare nell'area di lavoro. A ogni apertura torna al centro dello schermo attivo, sopra ogni altra finestra (anche *topmost*), con la ricerca vuota e il fuoco già nel campo, prima che parta l'animazione; se il fuoco non fosse ancora arrivato, il primo tasto premuto lo porta nella ricerca invece di perdersi. L'ingresso è una dissolvenza breve con salita e scala morbide, senza rimbalzi né icone in ritardo.
 - Tutte le superfici leggono lo stesso `settings.json` in `%APPDATA%\Nebula` e reagiscono dal vivo alle modifiche dello studio.
 
 ## Aprire le superfici
@@ -33,11 +33,15 @@ In **Studio → Stile → PRESET SUPERFICI** ci sono sei pulsanti: **Vetro**, **
 
 Il preset cambia anche sfondo, bordo, padding, spessore del bordo e peso del titolo. Widget, controlli rapidi e ricerca usano le stesse risorse dinamiche `S.*`: non serve riaprirli. La tabella qui sopra descrive i valori impostati da `ThemeEngine.ApplySurfaceResources`; le famiglie e le dimensioni dei font sono risorse dinamiche, non valori duplicati nelle singole viste.
 
-Con **Animazioni fluide** disattivato, l'apertura di widget e ricerca non avvia fade o slide; con l'interruttore riattivato le transizioni tornano. Il grafico CPU viene fermato quando il pannello passa ai controlli; la scheda Rete aggiorna lo stato delle radio ogni 7 secondi e le reti Wi-Fi al massimo ogni 15 secondi, per non forzare una scansione continua.
+Con **Animazioni fluide** disattivato, l'apertura di widget e ricerca non avvia fade o slide; con l'interruttore riattivato le transizioni tornano. Il grafico CPU viene fermato quando il pannello passa ai controlli; la scheda Rete aggiorna lo stato delle radio ogni 7 secondi e le reti Wi-Fi al massimo ogni 15 secondi, per non forzare una scansione continua (se manca la Posizione riprova a ogni giro, così le reti compaiono appena viene attivata).
+
+Le superfici non hanno più una cornice esterna: finestra e scheda condividono lo stesso sfondo `S.CardBg`, la scheda riempie la finestra e il campo di ricerca usa lo stile `SearchInput` senza bordo né sfondo propri, quindi non compare un secondo riquadro quando prende il fuoco.
 
 ## Widget
 
-La scheda **Widget** mostra la striscia dei widget scelti dal catalogo, oltre a orologio, data, statistiche CPU/RAM, batteria (se presente) e grafico CPU. Il catalogo contiene 33 widget; ogni widget si attiva o disattiva in **Studio → Widget** e la striscia si aggiorna senza chiudere il pannello. Nella stessa riga il pulsante **Icona/Espanso** decide se il widget mostra il valore completo o solo il glifo; i widget espansi si ingrandiscono al passaggio del mouse. Orologio, data, secondi, formato 24 ore, statistiche e batteria hanno interruttori dedicati. Il pannello segue stile, accento, vetro, grana, bagliore e animazioni correnti.
+La scheda **Widget** mostra la striscia dei widget scelti dal catalogo, oltre a orologio, data, statistiche CPU/RAM, batteria (se presente) e grafico CPU. Il catalogo contiene 33 widget; ogni widget si attiva o disattiva in **Studio → Widget** e la striscia si aggiorna senza chiudere il pannello. Nella stessa riga il pulsante **Icona/Espanso** decide se il widget mostra il valore completo o solo il glifo; i widget espansi si ingrandiscono al passaggio del mouse solo se la zona non è compressa e i widget non scorrono. Orologio, data, secondi, formato 24 ore, statistiche e batteria hanno interruttori dedicati. Il pannello segue stile, accento, vetro, grana, bagliore e animazioni correnti.
+
+Le icone di stato di widget, pulsanti dock, pannello Widget e capsula compatta sono generate da `StatusGlyphs` (glifi Segoe Fluent Icons e toni `Default`, `Accent`, `Success`, `Warn`, `Danger`, `Faint`): batteria per livello e carica (AC, in carica, carica, alimentazione collegata non in carica, in scarica, scarica), rete (Wi-Fi, Ethernet, altro, offline), Wi-Fi (connesso, attivo non connesso, spento/non disponibile), Bluetooth (connesso, attivo senza dispositivi, spento/non disponibile), volume/muto e media. Il tooltip del widget riporta lo stato esteso.
 
 ## Controlli rapidi
 
@@ -45,7 +49,7 @@ La scheda **Controlli rapidi** agisce sul sistema:
 
 - **Volume e mute:** endpoint COM predefinito (`IAudioEndpointVolume`); lo slider e il pulsante cambiano il volume reale e mostrano la percentuale.
 - **Media:** pulsanti precedente, play/pausa e successivo inviano i tasti multimediali di Windows (`keybd_event`), quindi funzionano con il player attivo senza integrarsi nel suo processo.
-- **Rete:** interruttori Wi-Fi e Bluetooth tramite l'API WinRT `Windows.Devices.Radios.Radio`, senza elevazione. Le reti si leggono e si aprono con `netsh wlan`; una rete protetta non ancora salvata apre le impostazioni Wi-Fi di Windows per la password. La sezione Bluetooth elenca i dispositivi associati e apre le impostazioni di Windows per associazione e connessione, perché Windows non espone un'API generica di connessione per ogni profilo.
+- **Wi-Fi e Bluetooth:** interruttori delle radio tramite l'API WinRT `Windows.Devices.Radios.Radio`, senza elevazione. Le reti si leggono con `netsh wlan`; da Windows 11 24H2+ il comando richiede il servizio Posizione: se è spento il pannello lo rileva, mostra un avviso con **Apri Posizione** (`ms-settings:privacy-location`) e usa i profili salvati come elenco (senza barre di segnale inventate), così cambio rete e connessione restano possibili. Le reti protette non ancora salvate chiedono la password nel pannello (con **Mostra/Nascondi**, Invio per confermare, Esc per annullare) e creano il profilo dell'utente corrente; il tasto destro su una rete offre Connetti, Disconnetti, Dimentica rete (con conferma) e Impostazioni Wi-Fi. La sezione Bluetooth elenca i dispositivi associati e apre le impostazioni di Windows per associazione e connessione, perché Windows non espone un'API generica di connessione per ogni profilo.
 - **Rete:** legge lo stato degli adattatori attivi e mostra interfaccia e velocità; **Apri impostazioni di rete** apre `ms-settings:network-status`.
 - **Luminosità:** usa DDC/CI quando il monitor lo espone. Se il display non lo supporta, lo slider viene disabilitato e compare un avviso esplicito; non viene simulato un controllo inesistente.
 
@@ -57,12 +61,12 @@ In **Studio → Controlli** si trovano:
 
 ## Ricerca e barra intelligente
 
-La barra parte dal campo **Cerca o chiedi…** nella dock, dallo Studio o da `Ctrl+Alt+Spazio`, e si apre **in basso sopra la dock** (sotto, se la dock è in alto). La dock non prende il fuoco per non rubare i tasti alle finestre: il campo è una porta d'ingresso, il testo si digita nella superficie che si apre. Mostra:
+La barra parte dal campo **Cerca o chiedi…** nella dock, dallo Studio o da `Ctrl+Alt+Spazio`, e si apre **in basso sopra la dock** (sotto, se la dock è in alto). È una scheda piena larga fino a 900 DIP (720 di serie) senza margine né cornice scura: la finestra si dimensiona sulla scheda, il campo di ricerca è una sola superficie con bordo netto e sugli schermi bassi il contenuto scorre dopo aver accorciato prima i risultati e poi la scheda intelligente. La dock non prende il fuoco per non rubare i tasti alle finestre: il campo è una porta d'ingresso, il testo si digita nella superficie che si apre. Mostra:
 
 - applicazioni installate nel menu Start, con nome e icona;
 - finestre aperte, con titolo, processo e sottotitolo **finestra aperta**;
 - azioni della dock, ad esempio aprire widget o controlli;
-- una **card intelligente** sopra i risultati per calcoli, comandi e risposte AI.
+- una **card intelligente** sopra i risultati per calcoli, comandi e risposte AI. Quando la card è visibile (o non ci sono risultati con una query vuota) il messaggio «Nessun risultato» non compare.
 
 La tastiera è il percorso principale: le frecce scorrono i risultati, `Invio` apre l'app o porta in primo piano la finestra selezionata, `Esc` chiude. Se la card è un comando, `Invio` lo esegue; se è un calcolo o una risposta, `Invio` copia il testo. L'ingranaggio in alto a destra (**Apri Studio dalla ricerca**) apre lo Studio lasciando la ricerca aperta: le modifiche di tema e preset superficie si applicano mentre la ricerca è visibile; chiudendo lo Studio, la ricerca torna in primo piano con il focus sulla casella.
 

@@ -1,6 +1,7 @@
 using System.Windows;
 using Nebula.Models;
 using Nebula.Services;
+using Nebula.Utilities;
 
 namespace Nebula.ViewModels;
 
@@ -21,6 +22,9 @@ public enum TaskbarWidgetKind
 public sealed class TaskbarWidgetViewModel : ObservableObject
 {
     private string _primaryText = "";
+    private string _glyph = "";
+    private string _glyphTone = "Default";
+    private string _statusText = "";
     private string _secondaryText = "";
     private string _label = "";
     private string _label2 = "";
@@ -42,7 +46,7 @@ public sealed class TaskbarWidgetViewModel : ObservableObject
             : "icon";
         Name = definition.Name;
         Description = definition.Description;
-        Glyph = definition.Glyph;
+        _glyph = definition.Glyph;
 
         Kind = definition.Id switch
         {
@@ -76,7 +80,38 @@ public sealed class TaskbarWidgetViewModel : ObservableObject
     public string Id { get; }
     public string Name { get; }
     public string Description { get; }
-    public string Glyph { get; }
+    /// <summary>Glifo corrente: cambia con lo stato (batteria in carica, rete, Wi-Fi, Bluetooth…).</summary>
+    public string Glyph
+    {
+        get => _glyph;
+        private set => SetProperty(ref _glyph, value);
+    }
+
+    /// <summary>Tono del glifo: Default, Text, Accent, Success, Warn, Danger, Faint.</summary>
+    public string GlyphTone
+    {
+        get => _glyphTone;
+        private set => SetProperty(ref _glyphTone, value);
+    }
+
+    private void SetState(string? glyph, string tone, string status)
+    {
+        if (!string.IsNullOrEmpty(glyph))
+            Glyph = glyph;
+        GlyphTone = tone;
+        StatusText = status;
+    }
+
+    private string StatusText
+    {
+        get => _statusText;
+        set
+        {
+            if (SetProperty(ref _statusText, value))
+                OnPropertyChanged(nameof(Tooltip));
+        }
+    }
+
     public string Mode { get; }
     public TaskbarWidgetKind Kind { get; }
     public string KindKey => Kind.ToString();
@@ -202,7 +237,9 @@ public sealed class TaskbarWidgetViewModel : ObservableObject
         ? MediaActive
             ? HasMediaArtist ? $"{MediaTitle} — {MediaArtist}" : MediaTitle
             : "Nessun contenuto in riproduzione. Clic per play/pausa."
-        : Description;
+        : string.IsNullOrWhiteSpace(StatusText)
+            ? Description
+            : StatusText;
 
     /// <summary>
     /// Pulls fresh values from the dock. A sensor that fails (no battery, no
@@ -232,6 +269,7 @@ public sealed class TaskbarWidgetViewModel : ObservableObject
     private void ApplyCore(DockViewModel dock)
     {
         AppSettings settings = dock.Settings;
+        StatusText = "";
 
         switch (Id)
         {
@@ -286,14 +324,79 @@ public sealed class TaskbarWidgetViewModel : ObservableObject
                 break;
 
             case "battery":
-                PrimaryText = dock.Monitor.HasBattery
-                    ? dock.Monitor.BatteryText
-                    : "AC";
+            {
+                SystemMonitor monitor = dock.Monitor;
+                bool charging = monitor.BatteryCharging || monitor.BatteryState == "charging";
+                PrimaryText = monitor.HasBattery ? monitor.BatteryText : "AC";
+                SetState(
+                    StatusGlyphs.BatteryGlyph(monitor.HasBattery, charging, monitor.BatteryPercent),
+                    StatusGlyphs.BatteryTone(monitor.HasBattery, charging, monitor.BatteryPlugged, monitor.BatteryPercent),
+                    !monitor.HasBattery
+                        ? "Alimentazione AC · nessuna batteria"
+                        : monitor.BatteryState switch
+                        {
+                            "charging" => $"Batteria {monitor.BatteryText} · in carica",
+                            "plugged" => $"Batteria {monitor.BatteryText} · alimentazione collegata, non in carica",
+                            "full" => $"Batteria {monitor.BatteryText} · carica",
+                            "low" => $"Batteria {monitor.BatteryText} · scarica, livello basso",
+                            _ => $"Batteria {monitor.BatteryText} · scarica"
+                        });
                 break;
+            }
 
             case "network":
-                PrimaryText = dock.Monitor.NetworkText;
+            {
+                SystemMonitor monitor = dock.Monitor;
+                PrimaryText = monitor.NetworkText;
+                string tone = StatusGlyphs.NetworkTone(monitor.NetworkAvailable);
+                string status = !monitor.NetworkAvailable
+                    ? "Nessuna connessione di rete"
+                    : monitor.NetworkKind == "wifi" && !string.IsNullOrWhiteSpace(dock.ConnectedSsid)
+                        ? $"Wi-Fi connesso a {dock.ConnectedSsid}"
+                        : monitor.NetworkKind == "ethernet"
+                            ? "Connessione Ethernet attiva"
+                            : $"Rete connessa · {monitor.NetworkText}";
+                SetState(StatusGlyphs.NetworkGlyph(monitor.NetworkKind), tone, status);
                 break;
+            }
+
+            case "wifi":
+            {
+                bool connected = dock.WifiOn &&
+                                 (dock.WifiConnected ||
+                                  (dock.Monitor.NetworkAvailable && dock.Monitor.NetworkKind == "wifi"));
+                SetState(
+                    StatusGlyphs.WifiGlyph(dock.WifiSupported, dock.WifiOn, connected),
+                    StatusGlyphs.WifiTone(dock.WifiSupported, dock.WifiOn, connected),
+                    !dock.WifiSupported
+                        ? "Wi-Fi non disponibile su questo PC"
+                        : !dock.WifiOn
+                            ? "Wi-Fi disattivato"
+                            : connected
+                                ? string.IsNullOrWhiteSpace(dock.ConnectedSsid)
+                                    ? "Wi-Fi connesso"
+                                    : $"Wi-Fi connesso a {dock.ConnectedSsid}"
+                                : "Wi-Fi attivo · non connesso");
+                break;
+            }
+
+            case "bluetooth":
+            {
+                bool connected = dock.BluetoothOn && dock.BluetoothConnectedCount > 0;
+                SetState(
+                    StatusGlyphs.BluetoothGlyph(),
+                    StatusGlyphs.BluetoothTone(dock.BluetoothSupported, dock.BluetoothOn, connected),
+                    !dock.BluetoothSupported
+                        ? "Bluetooth non disponibile su questo PC"
+                        : !dock.BluetoothOn
+                            ? "Bluetooth disattivato"
+                            : connected
+                                ? dock.BluetoothConnectedCount == 1
+                                    ? "Bluetooth connesso · 1 dispositivo"
+                                    : $"Bluetooth connesso · {dock.BluetoothConnectedCount} dispositivi"
+                                : "Bluetooth attivo · nessun dispositivo connesso");
+                break;
+            }
 
             case "volume":
                 Label = "VOL";
@@ -302,6 +405,14 @@ public sealed class TaskbarWidgetViewModel : ObservableObject
                     : "—";
                 Value = dock.Controls.VolumeSupported ? dock.Controls.VolumePercent : 0;
                 HasSecondBar = false;
+                SetState(
+                    dock.Controls.VolumeSupported && dock.Controls.Muted ? StatusGlyphs.Mute : StatusGlyphs.Volume,
+                    !dock.Controls.VolumeSupported ? "Faint" : dock.Controls.Muted ? "Warn" : "Default",
+                    !dock.Controls.VolumeSupported
+                        ? "Volume non disponibile"
+                        : dock.Controls.Muted
+                            ? "Audio disattivato · clic per riattivare"
+                            : $"Volume {dock.Controls.VolumePercent}% · clic per disattivare");
                 break;
 
             case "brightness":
@@ -313,15 +424,23 @@ public sealed class TaskbarWidgetViewModel : ObservableObject
                     ? Math.Max(0, dock.Controls.BrightnessPercent)
                     : 0;
                 HasSecondBar = false;
+                SetState(null, dock.Controls.BrightnessSupported ? "Default" : "Faint",
+                    dock.Controls.BrightnessSupported
+                        ? $"Luminosità {dock.Controls.BrightnessPercent}%"
+                        : "Luminosità non controllabile su questo monitor");
                 break;
 
             case "media":
+            {
                 MediaSessionInfo? media = dock.Media.Current;
                 MediaActive = media is not null;
                 MediaTitle = media?.Title ?? "";
                 MediaArtist = media?.Artist ?? "";
-                MediaGlyph = media?.IsPlaying == true ? "\uE769" : "\uE768";
+                bool playing = media?.IsPlaying == true;
+                MediaGlyph = playing ? StatusGlyphs.Pause : StatusGlyphs.Play;
+                SetState(MediaGlyph, media is null ? "Default" : playing ? "Accent" : "Warn", "");
                 break;
+            }
         }
     }
 }

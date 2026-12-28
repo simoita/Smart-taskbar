@@ -79,10 +79,12 @@ public partial class IslandWindow : Window
         Closed += OnClosed;
         _dock.Settings.PropertyChanged += OnSettingsChanged;
         _dock.Theme.Changed += OnThemeChanged;
+        _dock.Monitor.PropertyChanged += OnMonitorChanged;
         _activities.Changed += RefreshActivitySummary;
         _activities.Activities.CollectionChanged += OnActivitiesCollectionChanged;
         _shelf.Changed += RefreshShelfSummary;
 
+        RefreshBatteryGlyph();
         RefreshActivitySummary();
         RefreshShelfSummary();
     }
@@ -1116,7 +1118,35 @@ public partial class IslandWindow : Window
         _shelf.Changed -= RefreshShelfSummary;
         _dock.Settings.PropertyChanged -= OnSettingsChanged;
         _dock.Theme.Changed -= OnThemeChanged;
+        _dock.Monitor.PropertyChanged -= OnMonitorChanged;
         DataContext = null;
+    }
+
+    private void OnMonitorChanged(object? sender, PropertyChangedEventArgs e) =>
+        Dispatcher.InvokeAsync(RefreshBatteryGlyph, DispatcherPriority.Background);
+
+    /// <summary>Icona batteria della capsula compatta: carica, in scarica o AC.</summary>
+    private void RefreshBatteryGlyph()
+    {
+        if (CompactBatteryGlyph is null)
+            return;
+
+        SystemMonitor monitor = _dock.Monitor;
+        bool charging = monitor.BatteryCharging || monitor.BatteryState == "charging";
+        CompactBatteryGlyph.Text = StatusGlyphs.BatteryGlyph(
+            monitor.HasBattery, charging, monitor.BatteryPercent);
+        string key = StatusGlyphs.BatteryTone(
+            monitor.HasBattery, charging, monitor.BatteryPlugged, monitor.BatteryPercent) switch
+        {
+            "Accent" => "C.AccentText",
+            "Success" => "C.Success",
+            "Warn" => "C.Warn",
+            "Danger" => "C.Danger",
+            "Faint" => "C.TextFaint",
+            "Text" => "C.Text",
+            _ => "C.TextMuted"
+        };
+        CompactBatteryGlyph.Foreground = FindBrush(key, (Brush)FindResource("C.TextMuted"));
     }
 
     private Brush FindBrush(string key, Brush fallback) =>

@@ -66,7 +66,7 @@ public partial class StartPanelWindow : Window
 
         DataContext = App.Instance?.Dock;
         PinnedItems.ItemTemplate = (DataTemplate)FindResource("StartTileTemplate");
-        RecentItems.ItemTemplate = (DataTemplate)FindResource("StartTileTemplate");
+        RecentItems.ItemTemplate = (DataTemplate)FindResource("StartRecentTemplate");
         PinnedItems.ItemsSource = _pinned;
         RecentItems.ItemsSource = _recent;
         ResultList.ItemsSource = _results;
@@ -161,6 +161,7 @@ public partial class StartPanelWindow : Window
         _pinned.Clear();
         _recent.Clear();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        AppCatalog? catalog = app.Catalog;
 
         foreach (string path in app.Settings.PinnedPaths.Take(18))
         {
@@ -175,9 +176,9 @@ public partial class StartPanelWindow : Window
 
         // A fresh installation has a small pin set; fill the grid with the
         // first useful applications instead of showing an empty panel.
-        if (_pinned.Count < 6)
+        if (_pinned.Count < 6 && catalog is not null)
         {
-            foreach (AppEntry entry in app.Catalog.Apps
+            foreach (AppEntry entry in catalog.Apps
                          .Where(entry => entry.Kind == AppEntryKind.Application &&
                                          !string.IsNullOrWhiteSpace(entry.Path))
                          .Take(12))
@@ -203,9 +204,9 @@ public partial class StartPanelWindow : Window
             _recent.Add(tile);
         }
 
-        if (_recent.Count == 0)
+        if (_recent.Count == 0 && catalog is not null)
         {
-            foreach (AppEntry entry in app.Catalog.Apps
+            foreach (AppEntry entry in catalog.Apps
                          .Where(entry => entry.Kind == AppEntryKind.Application &&
                                          !string.IsNullOrWhiteSpace(entry.Path))
                          .Take(12))
@@ -224,7 +225,7 @@ public partial class StartPanelWindow : Window
     private static StartTile? BuildTile(string path, App app)
     {
         string target = ShortcutResolver.ResolveExecutable(path) ?? path;
-        AppEntry? entry = app.Catalog.FindByPath(path) ?? app.Catalog.FindByPath(target);
+        AppEntry? entry = app.Catalog?.FindByPath(path) ?? app.Catalog?.FindByPath(target);
         string name = entry?.Name ?? Path.GetFileNameWithoutExtension(target);
 
         if (string.IsNullOrWhiteSpace(name))
@@ -316,6 +317,7 @@ public partial class StartPanelWindow : Window
         // Un programma installato durante la sessione compare senza riavvio.
         if (App.Instance?.Catalog is { } catalog)
             catalog.LoadAsync();
+        Dispatcher.InvokeAsync(PositionPanel, DispatcherPriority.Loaded);
         FocusSearch();
         BringToFront();
         BeginIntro();
@@ -390,8 +392,7 @@ public partial class StartPanelWindow : Window
             // Su schermi o aree di lavoro più piccole del pannello (es. 1280×720
             // al 125% con la dock riservata) il pannello si riduce in proporzione
             // invece di uscire dallo schermo.
-            double fit = Math.Min(1, Math.Min((work.Width - 16) / width, (work.Height - 16) / height));
-            fit = Math.Max(0.5, fit);
+            double fit = FitScale(work.Width, work.Height);
             if (Math.Abs(PanelFit.ScaleX - fit) > 0.001 || Math.Abs(PanelFit.ScaleY - fit) > 0.001)
             {
                 PanelFit.ScaleX = fit;
@@ -408,6 +409,17 @@ public partial class StartPanelWindow : Window
         {
             Log.Write("Start panel placement failed: " + ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Fattore di riduzione del pannello (790×640) per entrare nell'area di
+    /// lavoro con 8 DIP di margine per lato. Il minimo 0,35 evita pannelli
+    /// microscopici ma lascia entrare anche aree di lavoro molto basse.
+    /// </summary>
+    internal static double FitScale(double workWidth, double workHeight)
+    {
+        double fit = Math.Min(1, Math.Min((workWidth - 16) / 790.0, (workHeight - 16) / 640.0));
+        return Math.Max(0.35, fit);
     }
 
     /// <summary>Porta il cursore nella ricerca, con il caret in fondo al testo.</summary>

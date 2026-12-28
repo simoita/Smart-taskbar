@@ -870,6 +870,31 @@
         </Setter>
     </Style>
 
+    <!-- Campo di ricerca senza bordo né sfondo propri: vive dentro la sua
+         superficie (Start e Ricerca) e non disegna un secondo riquadro al fuoco. -->
+    <Style x:Key="SearchInput" TargetType="TextBox">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource C.Text}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource C.Text}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="FontSize" Value="15.5" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource C.Accent}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                  Background="Transparent"
+                                  VerticalAlignment="Center"
+                                  HorizontalScrollBarVisibility="Hidden"
+                                  VerticalScrollBarVisibility="Hidden" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="PasswordInput" TargetType="PasswordBox">
         <Setter Property="Background" Value="{DynamicResource C.SurfaceLow}" />
         <Setter Property="Foreground" Value="{DynamicResource C.Text}" />

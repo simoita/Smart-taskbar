@@ -560,10 +560,13 @@ public sealed class TaskbarTrayHost : IDisposable
         if (taskband != IntPtr.Zero)
             SetProp(host, "TaskbandHWND", taskband);
 
+        // Prima si porta in cima alla pila (è il primo Shell_TrayWnd che Windows
+        // cerca per Shell_NotifyIcon), poi si pubblica l'handle: chi aspetta
+        // HostHandle non deve mai vedere un host non ancora posizionato.
+        PositionHost(host, explorer);
         lock (_sync)
             _hostHandle = host;
 
-        PositionHost(host, explorer);
         Log.Write("Taskbar host created: Nebula now receives notification-area icons and AppBar messages.");
         return true;
     }
