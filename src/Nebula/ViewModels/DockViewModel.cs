@@ -189,12 +189,62 @@ public sealed class DockViewModel : ObservableObject
         var inBarIds = new HashSet<string>(inBar.Select(icon => icon.Id), StringComparer.Ordinal);
         var overflow = visible.Where(icon => !inBarIds.Contains(icon.Id)).ToList();
 
-        TrayIcons.Clear();
-        foreach (TrayIconSnapshot icon in inBar)
-            TrayIcons.Add(new TrayIconViewModel(icon.Id, icon.Tooltip, icon.Icon!));
-        TrayOverflowIcons.Clear();
-        foreach (TrayIconSnapshot icon in overflow)
-            TrayOverflowIcons.Add(new TrayIconViewModel(icon.Id, icon.Tooltip, icon.Icon!));
+        // Molte app aggiornano solo il tooltip dell'icona di notifica (stato,
+        // download, ora…). Ricostruire le collezioni e la barra a ogni modifica
+        // faceva sparire e ricomparire la taskbar: qui si aggiornano solo i testi
+        // in place e si avvisa la vista solo se cambia davvero la struttura.
+        static bool SameStructure(ObservableCollection<TrayIconViewModel> current, List<TrayIconSnapshot> wanted)
+        {
+            if (current.Count != wanted.Count)
+                return false;
+            for (int i = 0; i < wanted.Count; i++)
+            {
+                if (!string.Equals(current[i].Id, wanted[i].Id, StringComparison.Ordinal) ||
+                    !ReferenceEquals(current[i].Icon, wanted[i].Icon))
+                    return false;
+            }
+            return true;
+        }
+
+        static void SyncTooltips(ObservableCollection<TrayIconViewModel> current, List<TrayIconSnapshot> wanted)
+        {
+            for (int i = 0; i < wanted.Count; i++)
+            {
+                if (!string.Equals(current[i].Tooltip, wanted[i].Tooltip, StringComparison.Ordinal))
+                    current[i].Tooltip = wanted[i].Tooltip;
+            }
+        }
+
+        bool inBarSame = SameStructure(TrayIcons, inBar);
+        bool overflowSame = SameStructure(TrayOverflowIcons, overflow);
+        if (inBarSame && overflowSame)
+        {
+            SyncTooltips(TrayIcons, inBar);
+            SyncTooltips(TrayOverflowIcons, overflow);
+            return;
+        }
+
+        if (!inBarSame)
+        {
+            TrayIcons.Clear();
+            foreach (TrayIconSnapshot icon in inBar)
+                TrayIcons.Add(new TrayIconViewModel(icon.Id, icon.Tooltip, icon.Icon!));
+        }
+        else
+        {
+            SyncTooltips(TrayIcons, inBar);
+        }
+
+        if (!overflowSame)
+        {
+            TrayOverflowIcons.Clear();
+            foreach (TrayIconSnapshot icon in overflow)
+                TrayOverflowIcons.Add(new TrayIconViewModel(icon.Id, icon.Tooltip, icon.Icon!));
+        }
+        else
+        {
+            SyncTooltips(TrayOverflowIcons, overflow);
+        }
 
         OnPropertyChanged(nameof(HasTrayIcons));
         OnPropertyChanged(nameof(TrayZoneVisibility));
@@ -803,53 +853,86 @@ public sealed class DockViewModel : ObservableObject
                 .ToList();
         }
 
-        bool rebuild = specs.Count != Items.Count;
-        if (!rebuild)
+        // Riusa i DockItemViewModel già esistenti anche quando l'elenco cambia:
+        // prima ogni app aperta o chiusa svuotava e ricreava tutte le icone,
+        // facendo lampeggiare la barra quando gli elementi erano tanti. Ora si
+        // inseriscono, spostano o rimuovono solo le voci cambiate.
+        var existingByKey = new Dictionary<string, DockItemViewModel>(StringComparer.OrdinalIgnoreCase);
+        foreach (DockItemViewModel item in Items)
+            existingByKey[item.Key] = item;
+
+        var desired = new List<DockItemViewModel>(specs.Count);
+        foreach (var spec in specs)
         {
-            for (int i = 0; i < specs.Count; i++)
+            if (existingByKey.TryGetValue(spec.Key, out DockItemViewModel? existing))
             {
-                if (Items[i].Key != specs[i].Key)
+                desired.Add(existing);
+                continue;
+            }
+
+            DockItemViewModel item = spec.Pin is not null
+                ? DockItemViewModel.CreatePinned(
+                    Settings,
+                    spec.Pin.Path, spec.Pin.Name, spec.Pin.Target, spec.Group, spec.Existing?.Icon)
+                : DockItemViewModel.CreateRunning(Settings, spec.Group!);
+            item.SetVisualIconSize(IconSize);
+            desired.Add(item);
+        }
+
+        bool structureChanged = desired.Count != Items.Count;
+        if (!structureChanged)
+        {
+            for (int i = 0; i < desired.Count; i++)
+            {
+                if (!ReferenceEquals(Items[i], desired[i]))
                 {
-                    rebuild = true;
+                    structureChanged = true;
                     break;
                 }
             }
         }
 
-        if (rebuild)
+        if (structureChanged)
         {
-            Items.Clear();
-            foreach (var spec in specs)
+            for (int i = 0; i < desired.Count; i++)
             {
-                DockItemViewModel item = spec.Pin is not null
-                    ? DockItemViewModel.CreatePinned(
-                        Settings,
-                        spec.Pin.Path, spec.Pin.Name, spec.Pin.Target, spec.Group, spec.Existing?.Icon)
-                    : DockItemViewModel.CreateRunning(Settings, spec.Group!);
+                DockItemViewModel wanted = desired[i];
+                if (i < Items.Count && ReferenceEquals(Items[i], wanted))
+                    continue;
 
-                if (item.Icon is null)
-                    item.Icon = FindCachedIcon(item);
+                int current = -1;
+                for (int j = i + 1; j < Items.Count; j++)
+                {
+                    if (ReferenceEquals(Items[j], wanted))
+                    {
+                        current = j;
+                        break;
+                    }
+                }
 
-                item.SetVisualIconSize(IconSize);
-                Items.Add(item);
-                _ = LoadIconAsync(item);
+                if (current >= 0)
+                    Items.Move(current, i);
+                else
+                    Items.Insert(i, wanted);
             }
 
-            ItemsChanged?.Invoke();
-            return;
+            while (Items.Count > desired.Count)
+                Items.RemoveAt(Items.Count - 1);
         }
 
         for (int i = 0; i < specs.Count; i++)
         {
             DockItemViewModel item = Items[i];
-            AppGroup? group = specs[i].Group;
-            item.UpdateGroup(group);
+            item.UpdateGroup(specs[i].Group);
             item.SetVisualIconSize(IconSize);
             if (item.Icon is null)
                 item.Icon = FindCachedIcon(item);
             if (item.Icon is null)
                 _ = LoadIconAsync(item);
         }
+
+        if (structureChanged)
+            ItemsChanged?.Invoke();
     }
 
     /// <summary>
@@ -1108,16 +1191,24 @@ public sealed class DockViewModel : ObservableObject
 internal sealed record PinSpec(string Path, string Name, string? Target);
 
 /// <summary>One icon of the Windows notification area shown in the bar.</summary>
-public sealed class TrayIconViewModel
+public sealed class TrayIconViewModel : ObservableObject
 {
+    private string _tooltip;
+
     public TrayIconViewModel(string id, string tooltip, ImageSource icon)
     {
         Id = id;
-        Tooltip = tooltip;
+        _tooltip = tooltip;
         Icon = icon;
     }
 
     public string Id { get; }
-    public string Tooltip { get; }
+
+    public string Tooltip
+    {
+        get => _tooltip;
+        set => SetProperty(ref _tooltip, value);
+    }
+
     public ImageSource Icon { get; }
 }

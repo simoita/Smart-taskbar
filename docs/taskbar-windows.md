@@ -331,6 +331,17 @@ i file di sistema: possiede una finestra AppBar separata.
 - La barra non diventa la taskbar predefinita di Windows: è attiva solo mentre
   Nebula è in esecuzione. All'uscita viene ripristinata quella originale.
 
+## Stabilità con molte app aperte
+
+Con molti programmi aperti la barra non deve ridisegnarsi o spostarsi a ogni evento:
+
+- **Elenco app incrementale.** `DockViewModel.RefreshItems` riusa i `DockItemViewModel` già esistenti e inserisce, sposta o rimuove solo le voci cambiate; `DockItemViewModel.UpdateGroup` avvisa solo le proprietà realmente diverse (attivo, ridotto, titolo, icona). Prima ogni nuova app svuotava l'elenco e ricreava tutte le icone, facendo lampeggiare la zona app.
+- **Area di notifica stabile.** I tooltip aggiornati dalle app vengono scritti in place su `TrayIconViewModel` senza ricostruire le collezioni; aggiunte, rimozioni e cambi di icona sono accorpati in 120 ms. `DockWindow` ricostruisce le zone solo quando l'area di notifica passa da vuota a piena (o viceversa), non per ogni icona; un aggiornamento dell'area di notifica non chiama più `ABM_SETPOS`.
+- **AppBar solo quando serve.** `TaskbarAppBar.Apply` chiama `ABM_QUERYPOS`/`ABM_SETPOS` solo se cambiano bordo, altezza o monitor, dopo `ABN_POSCHANGED`, un errore di riapplicazione, `TaskbarCreated` o una nuova registrazione. Un riposizionamento interno non muove più l'area di lavoro né fa lampeggiare la barra. La larghezza a tutta larghezza resta centrata sul margine anche con il bordo non client della finestra.
+- **Schermo intero riconosciuto davvero.** `WindowTracker.LooksLikeFullscreenWindow` esclude le finestre massimizzate normali (`WS_MAXIMIZE` con barra del titolo) e le finestre strumento: una finestra massimizzata non fa più entrare la barra in auto-hide. Il fullscreen deve essere letto in due controlli consecutivi e, dopo una ricomparsa automatica, la barra resta visibile almeno 650 ms prima di potersi richiudere.
+
+Il selftest copre questi casi con `dock.items_reused`, `fullscreen.maximized_excluded`, `appbar.no_redundant_setpos`, `tray.updates_stable` e `tray.native.removed`.
+
 ## Se la barra non riserva lo spazio
 
 Dopo l'avvio Nebula attende fino a 5 secondi che la finestra sia disposta e

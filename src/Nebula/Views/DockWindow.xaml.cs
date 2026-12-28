@@ -82,6 +82,11 @@ public partial class DockWindow : Window
     private string? _lastTrayClickId;
     private long _lastTrayClickTick;
     private long _trayOverflowClosedTick;
+    private DispatcherTimer? _trayLayoutTimer;
+    private bool _trayLayoutNeedsZones;
+    private bool _trayIconsInLayout;
+    private int _fullscreenSeen;
+    private long _autoShowTick;
 
     // Hover preview of every window of a group, like the Windows taskbar.
     private readonly DispatcherTimer _previewShowTimer;
@@ -162,6 +167,7 @@ public partial class DockWindow : Window
             _watchTimer.Stop();
             _revealTimer?.Stop();
             _positionGuard?.Stop();
+            _trayLayoutTimer?.Stop();
             try
             {
                 _hwndSource?.RemoveHook(WndProc);
@@ -245,6 +251,9 @@ public partial class DockWindow : Window
     public bool IsHidden => _hidden;
     public bool IsAppBarRegistered => _appBar.IsRegistered;
     public bool AppBarApplySucceeded { get; private set; }
+
+    /// <summary>Chiamate reali ad ABM_SETPOS, per verificare che i riposizionamenti a vuoto non la richiedano (selftest).</summary>
+    internal int AppBarPlaceCount => _appBar.PlaceCount;
 
     /// <summary>Monitor this bar draws on: its own index on multi-monitor bars.</summary>
     public int MonitorIndex => _forcedMonitor ?? ScreenGeometry.Clamp(_vm.Settings.MonitorIndex);
@@ -385,6 +394,7 @@ public partial class DockWindow : Window
     private void RevealDock()
     {
         double target = VisibleTop();
+        _autoShowTick = Environment.TickCount64;
 
         _shownItemKeys.Clear();
         foreach (DockItemViewModel item in _vm.Items)
@@ -444,6 +454,7 @@ public partial class DockWindow : Window
             return;
 
         _revealing = false;
+        _autoShowTick = Environment.TickCount64;
         _revealTimer?.Stop();
         _revealTimer = null;
         BeginAnimation(TopProperty, null);
@@ -595,10 +606,15 @@ public partial class DockWindow : Window
         // il layout prima di calcolare la striscia AppBar e la posizione, così
         // la prima prenotazione ha già l'altezza giusta.
         UpdateLayout();
-        Left = work.Left + Math.Max(0, (work.Width - ActualWidth) / 2);
+        // La finestra può avere un bordo non client anche con WindowStyle=None:
+        // a tutta larghezza è più larga dell'area di lavoro e i margini
+        // trasparenti sporgono in parti uguali, così la barra resta centrata
+        // esattamente sul margine richiesto. Solo una pillola più larga dello
+        // schermo viene riportata dentro il bordo.
+        Left = work.Left + (work.Width - ActualWidth) / 2;
         if (ActualWidth > work.Width + 0.5 && !fullWidth)
             Left = Math.Max(work.Left, work.Right - ActualWidth);
-        if (!_hidden && !_revealing)
+        if (!_hidden && !_revealing && !_animating)
         {
             BeginAnimation(TopProperty, null);
             Top = VisibleTop();
@@ -931,7 +947,7 @@ public partial class DockWindow : Window
         // Windows can grant a strip that is not flush with the monitor edge
         // (the bottom edge is shared with the native bar). Follow the granted
         // rectangle instead of the edge the user asked for.
-        if (AppBarApplySucceeded && !_hidden && IsLoaded && !_revealing)
+        if (AppBarApplySucceeded && !_hidden && IsLoaded && !_revealing && !_animating)
         {
             BeginAnimation(TopProperty, null);
             Top = VisibleTop();
@@ -1047,6 +1063,7 @@ public partial class DockWindow : Window
         {
             Log.Write("Zone layout failed; keeping the bar usable: " + ex);
             _zoneBlocks.Clear();
+            _trayIconsInLayout = _vm.HasTrayIcons;
             _islandColumnLayout = false;
             try
             {
@@ -1160,6 +1177,7 @@ public partial class DockWindow : Window
         ZoneHost.ColumnDefinitions.Clear();
 
         bool fullWidth = settings.ReplaceWindowsTaskbar && settings.TaskbarFullWidth;
+        _trayIconsInLayout = _vm.HasTrayIcons;
 
         var blocks = new List<FrameworkElement>();
         var blockKeys = new List<string>();
@@ -1497,9 +1515,11 @@ public partial class DockWindow : Window
         if (_tick % 4 == 0 && HostsIsland && !_hidden)
             App.Instance?.RaiseIslandAboveDock();
 
-        bool fullscreen = false;
-
-        if (_vm.Settings.HideInFullscreen && (_tick % 2 == 0 || _hidden))
+        if (!_vm.Settings.HideInFullscreen)
+        {
+            _fullscreenSeen = 0;
+        }
+        else if (_tick % 2 == 0 || _hidden)
         {
             try
             {
@@ -1509,13 +1529,19 @@ public partial class DockWindow : Window
                 // Any fullscreen window on *this* monitor counts, not only the
                 // foreground one: a game on a second screen must still take the
                 // bar on that screen out of the way while the user works here.
-                fullscreen = _vm.Tracker.IsFullscreenOnScreen(_screenBounds);
+                bool detected = _vm.Tracker.IsFullscreenOnScreen(_screenBounds);
+                // Due letture consecutive: un cambio di focus o una finestra
+                // che si ridimensiona per un attimo non deve far lampeggiare
+                // la barra tra nascosto e visibile.
+                _fullscreenSeen = detected ? Math.Min(2, _fullscreenSeen + 1) : 0;
             }
             catch
             {
-                fullscreen = false;
+                _fullscreenSeen = 0;
             }
         }
+
+        bool fullscreen = _fullscreenSeen >= 2;
 
 
         if (!_hidden && _tick % 8 == 0 &&
@@ -1539,6 +1565,12 @@ public partial class DockWindow : Window
         bool autoHide = _vm.Settings.AutoHideDock || fullscreen;
         bool nearEdge = autoHide && IsCursorNearEdge();
         bool shouldHide = _userHidden || (autoHide && !IsMouseOver && !nearEdge);
+
+        // Dopo una ricomparsa automatica lascia il tempo di raggiungere la
+        // barra: il puntatore che sfiora il bordo per un istante non la
+        // richiude subito, evitando un continuo scompare/ricompare.
+        if (!_userHidden && autoHide && Environment.TickCount64 - _autoShowTick < 650)
+            shouldHide = false;
 
         // A bar without an AppBar reservation can sit above a maximized window;
         // never hide it silently while it is the only bar on that screen.
@@ -1605,6 +1637,7 @@ public partial class DockWindow : Window
             return;
 
         _hidden = false;
+        _autoShowTick = Environment.TickCount64;
         double target = VisibleTop();
 
         if (!_vm.Settings.AnimationsEnabled)
@@ -1639,6 +1672,9 @@ public partial class DockWindow : Window
         _revealTimer?.Stop();
         _revealTimer = null;
         _positionGuard?.Stop();
+        _trayLayoutTimer?.Stop();
+        _trayLayoutNeedsZones = false;
+        _fullscreenSeen = 0;
         BeginAnimation(TopProperty, null);
         Root.BeginAnimation(OpacityProperty, null);
         _appBar.Remove();
@@ -1655,6 +1691,8 @@ public partial class DockWindow : Window
     {
         _hiddenForTaskbarRestore = false;
         _userHidden = false;
+        _fullscreenSeen = 0;
+        _autoShowTick = Environment.TickCount64;
 
         if (!IsVisible)
             Show();
@@ -2029,8 +2067,50 @@ public partial class DockWindow : Window
     {
         if (TrayOverflowPopup.IsOpen && _vm.TrayOverflowIcons.Count == 0)
             TrayOverflowPopup.IsOpen = false;
-        ApplyZoneLayout();
-        Dispatcher.InvokeAsync(Reposition, DispatcherPriority.Background);
+
+        // Le icone che entrano, escono o cambiano immagine arrivano qui a
+        // raffica (avvio di più app, Explorer che riregistra le icone). La
+        // ricostruzione delle zone e il riposizionamento sono accorpati in un
+        // solo passaggio ritardato; se cambia solo il numero di icone nella
+        // stessa zona non serve affatto staccare e riattaccare le zone.
+        bool needsZones = _vm.HasTrayIcons != _trayIconsInLayout;
+        _trayLayoutNeedsZones |= needsZones;
+        _trayLayoutTimer ??= CreateTrayLayoutTimer();
+        _trayLayoutTimer.Stop();
+        _trayLayoutTimer.Start();
+    }
+
+    private DispatcherTimer CreateTrayLayoutTimer()
+    {
+        var timer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(120)
+        };
+        timer.Tick += (_, _) => FlushTrayLayout();
+        return timer;
+    }
+
+    private void FlushTrayLayout()
+    {
+        _trayLayoutTimer?.Stop();
+        if (!IsVisible || _hiddenForTaskbarRestore)
+        {
+            _trayLayoutNeedsZones = false;
+            return;
+        }
+
+        bool rebuildZones = _trayLayoutNeedsZones;
+        _trayLayoutNeedsZones = false;
+        if (rebuildZones)
+        {
+            ApplyZoneLayout();
+            _trayIconsInLayout = _vm.HasTrayIcons;
+        }
+
+        if (_animating || _revealing)
+            ScheduleZoneFit();
+        else
+            Reposition();
     }
 
     private void OnTrayIconClick(object sender, RoutedEventArgs e)

@@ -430,14 +430,7 @@ public sealed class WindowTracker
             ?? System.Windows.Forms.Screen.PrimaryScreen?.Bounds
             ?? new System.Drawing.Rectangle(0, 0, 1920, 1080);
 
-        var rect = new NativeMethods.RECT();
-        if (!NativeMethods.GetWindowRect(foreground, out rect))
-            return false;
-
-        return rect.Left <= bounds.Left + 1 &&
-               rect.Top <= bounds.Top + 1 &&
-               rect.Right >= bounds.Right - 1 &&
-               rect.Bottom >= bounds.Bottom - 1;
+        return LooksLikeFullscreenWindow(foreground, bounds);
     }
 
     /// <summary>
@@ -451,24 +444,47 @@ public sealed class WindowTracker
         if (IsForegroundFullscreen(bounds))
             return true;
 
-        var rect = new NativeMethods.RECT();
         foreach (AppGroup group in _groups)
         {
             foreach (TrackedWindow window in group.Windows)
             {
-                if (!NativeMethods.IsWindowVisible(window.Handle) || NativeMethods.IsIconic(window.Handle))
-                    continue;
-
-                if (!NativeMethods.GetWindowRect(window.Handle, out rect))
-                    continue;
-
-                if (rect.Left <= bounds.Left + 1 && rect.Top <= bounds.Top + 1 &&
-                    rect.Right >= bounds.Right - 1 && rect.Bottom >= bounds.Bottom - 1)
+                if (LooksLikeFullscreenWindow(window.Handle, bounds))
                     return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Riconosce il vero schermo intero: una finestra massimizzata normale
+    /// (WS_MAXIMIZE con barra del titolo) non basta. Quando la shell non
+    /// rispetta per un attimo l'AppBar, una finestra massimizzata occupa tutto
+    /// il monitor e faceva entrare la barra in auto-hide, facendola sparire e
+    /// ricomparire di continuo. I giochi e i player in fullscreen senza cornice
+    /// restano riconosciuti.
+    /// </summary>
+    internal static bool LooksLikeFullscreenWindow(IntPtr hwnd, System.Drawing.Rectangle bounds)
+    {
+        if (hwnd == IntPtr.Zero || !NativeMethods.IsWindowVisible(hwnd) || NativeMethods.IsIconic(hwnd))
+            return false;
+
+        long style = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_STYLE).ToInt64();
+        if ((style & NativeMethods.WS_MAXIMIZE) != 0 &&
+            (style & NativeMethods.WS_CAPTION) == NativeMethods.WS_CAPTION)
+            return false;
+
+        long exStyle = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE).ToInt64();
+        if ((exStyle & NativeMethods.WS_EX_TOOLWINDOW) != 0)
+            return false;
+
+        if (!NativeMethods.GetWindowRect(hwnd, out NativeMethods.RECT rect))
+            return false;
+
+        return rect.Left <= bounds.Left + 1 &&
+               rect.Top <= bounds.Top + 1 &&
+               rect.Right >= bounds.Right - 1 &&
+               rect.Bottom >= bounds.Bottom - 1;
     }
 
     private static string ReadWindowText(IntPtr hwnd)

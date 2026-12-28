@@ -23,8 +23,12 @@ public sealed class TaskbarAppBar : IDisposable
     private int _heightPixels;
     private int _monitorIndex = -1;
     private bool _reapplyPending;
+    private bool _needsPlace = true;
 
     public bool IsRegistered => _registered;
+
+    /// <summary>Quante volte è stata chiesta davvero ABM_QUERYPOS/ABM_SETPOS (selftest).</summary>
+    internal int PlaceCount { get; private set; }
 
     /// <summary>
     /// Raised when a re-apply triggered by the shell failed, so the dock can
@@ -59,10 +63,21 @@ public sealed class TaskbarAppBar : IDisposable
         double scale = ScreenGeometry.Scale(screen);
         int height = Math.Max(24, (int)Math.Round(Math.Max(24, heightDip) * scale));
 
-        bool announce = _monitorIndex != monitorIndex || _top != top || _heightPixels != height;
-        if (!Place(handle, top, height, monitorIndex))
-            return false;
+        bool parametersChanged = _monitorIndex != monitorIndex || _top != top || _heightPixels != height;
+        // Un nuovo layout che non cambia bordo, altezza o monitor non deve
+        // riapplicare l'AppBar: ogni ABM_SETPOS in più muove l'area di lavoro,
+        // fa lampeggiare la barra e può innescare un ping-pong di ABN_POSCHANGED.
+        if (!parametersChanged && !_needsPlace && HasAppliedBounds)
+            return true;
 
+        bool announce = parametersChanged || _needsPlace;
+        if (!Place(handle, top, height, monitorIndex))
+        {
+            _needsPlace = true;
+            return false;
+        }
+
+        _needsPlace = false;
         _top = top;
         _heightPixels = height;
         _monitorIndex = monitorIndex;
@@ -82,6 +97,7 @@ public sealed class TaskbarAppBar : IDisposable
     /// </summary>
     private bool Place(IntPtr handle, bool top, int height, int monitorIndex)
     {
+        PlaceCount++;
         System.Windows.Forms.Screen screen = ScreenGeometry.Target(monitorIndex);
         System.Drawing.Rectangle bounds = screen.Bounds;
 
@@ -178,8 +194,13 @@ public sealed class TaskbarAppBar : IDisposable
 
             if (!Place(_handle, _top, _heightPixels, _monitorIndex))
             {
+                _needsPlace = true;
                 Log.Write("AppBar re-apply after ABN_POSCHANGED failed; the dock guard will retry.");
                 ReapplyFailed?.Invoke();
+            }
+            else
+            {
+                _needsPlace = false;
             }
         }));
     }
@@ -206,6 +227,7 @@ public sealed class TaskbarAppBar : IDisposable
         _source = source;
         _handle = handle;
         _registered = true;
+        _needsPlace = true;
         return true;
     }
 
@@ -276,6 +298,7 @@ public sealed class TaskbarAppBar : IDisposable
         _handle = IntPtr.Zero;
         _registered = false;
         _reapplyPending = false;
+        _needsPlace = true;
         AppliedBounds = System.Drawing.Rectangle.Empty;
     }
 

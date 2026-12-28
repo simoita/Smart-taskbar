@@ -251,7 +251,58 @@ public sealed class DockItemViewModel : ObservableObject
 
     public void UpdateGroup(AppGroup? group)
     {
-        Group = group;
+        if (ReferenceEquals(_group, group))
+        {
+            if (group?.Icon is not null && !HasCustomIcon)
+                Icon = group.Icon;
+            return;
+        }
+
+        // Il tracker crea nuovi AppGroup a ogni rinfresco (anche solo per un
+        // titolo cambiato). Notificare tutte le proprietà a ogni giro faceva
+        // ridisegnare ogni icona e i suoi indicatori senza motivo: si avvisa
+        // solo ciò che è cambiato davvero.
+        AppGroup? previous = _group;
+        bool wasRunning = previous is not null;
+        bool wasActive = previous?.IsActive == true;
+        bool wasMinimized = IsMinimized;
+        string? oldName = previous?.Name;
+        string? oldTitle = previous?.Primary?.Title;
+        int oldCount = previous?.Windows.Count ?? 0;
+
+        _group = group;
+
+        bool nowRunning = group is not null;
+        bool nowActive = group?.IsActive == true;
+        bool nowMinimized = IsMinimized;
+        if (wasRunning != nowRunning)
+        {
+            OnPropertyChanged(nameof(IsRunning));
+            OnPropertyChanged(nameof(ClosedIndicatorVisibility));
+            OnPropertyChanged(nameof(TooltipTitle));
+            OnPropertyChanged(nameof(TooltipSubtitle));
+        }
+
+        if (wasActive != nowActive)
+            OnPropertyChanged(nameof(IsActive));
+
+        if (wasRunning != nowRunning || wasMinimized != nowMinimized)
+        {
+            OnPropertyChanged(nameof(IsMinimized));
+            OnPropertyChanged(nameof(StateOpacity));
+            OnPropertyChanged(nameof(OpenIndicatorVisibility));
+            OnPropertyChanged(nameof(MinimizedIndicatorVisibility));
+            OnPropertyChanged(nameof(StateDescription));
+        }
+
+        if (wasRunning && nowRunning && previous!.Name != group!.Name)
+            OnPropertyChanged(nameof(TooltipTitle));
+
+        int newCount = group?.Windows.Count ?? 0;
+        string? newTitle = group?.Primary?.Title;
+        if (oldCount != newCount || oldTitle != newTitle)
+            OnPropertyChanged(nameof(TooltipSubtitle));
+
         if (group?.Icon is not null && !HasCustomIcon)
             Icon = group.Icon;
     }

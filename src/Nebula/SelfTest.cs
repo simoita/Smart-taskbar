@@ -289,6 +289,66 @@ public partial class App
             Add(checks, "widgets.order_initial", actualWidgets == expectedWidgets && widgetHost?.Items.Count == settings.TaskbarWidgets.Count,
                 $"expected={expectedWidgets}; viewModel={actualWidgets}; visual={widgetHost?.Items.Count}");
 
+            // 4-bis. Riordinare o aggiungere voci non deve distruggere e ricreare
+            // tutte le icone della barra: con tante app aperte il lampeggio era
+            // visibile. Gli elementi già presenti devono restare gli stessi.
+            bool itemsReused = true;
+            string itemsReuseDetail = "meno di due elementi";
+            if (dockVm.Items.Count >= 2)
+            {
+                DockItemViewModel firstItem = dockVm.Items[0];
+                DockItemViewModel secondItem = dockVm.Items[1];
+                string firstKey = firstItem.Key;
+                string secondKey = secondItem.Key;
+                List<string> previousItemOrder = settings.DockItemOrder.ToList();
+                dockVm.MoveItem(secondKey, firstKey);
+                bool movedReusing = dockVm.Items.Count >= 2 &&
+                                    dockVm.Items[0].Key == secondKey &&
+                                    dockVm.Items[1].Key == firstKey &&
+                                    ReferenceEquals(dockVm.Items[0], secondItem) &&
+                                    ReferenceEquals(dockVm.Items[1], firstItem);
+                dockVm.MoveItem(firstKey, secondKey);
+                bool restoredReusing = dockVm.Items.Count >= 2 &&
+                                       dockVm.Items[0].Key == firstKey &&
+                                       ReferenceEquals(dockVm.Items[0], firstItem) &&
+                                       ReferenceEquals(dockVm.Items[1], secondItem);
+                settings.DockItemOrder = previousItemOrder;
+                dockVm.RefreshItems();
+                itemsReused = movedReusing && restoredReusing;
+                itemsReuseDetail = $"items={dockVm.Items.Count}; moved={movedReusing}; restored={restoredReusing}";
+            }
+            Add(checks, "dock.items_reused", itemsReused, itemsReuseDetail);
+            await Task.Delay(200);
+
+            // 4-ter. Riconoscere lo schermo intero: una finestra massimizzata
+            // normale non deve contare, altrimenti la barra entra in auto-hide
+            // e scompare/ricompare appena una finestra occupa lo schermo.
+            var fsProbe = new Forms.Form
+            {
+                Text = "Nebula fullscreen probe",
+                FormBorderStyle = Forms.FormBorderStyle.Sizable,
+                ShowInTaskbar = false,
+                StartPosition = Forms.FormStartPosition.Manual,
+                Location = new System.Drawing.Point(screen.Bounds.Left + 60, screen.Bounds.Top + 60),
+                Size = new System.Drawing.Size(320, 200)
+            };
+            fsProbe.Show();
+            Forms.Application.DoEvents();
+            IntPtr fsHandle = fsProbe.Handle;
+            NativeMethods.GetWindowRect(fsHandle, out NativeMethods.RECT fsRect);
+            var fsBounds = new System.Drawing.Rectangle(fsRect.Left, fsRect.Top,
+                fsRect.Right - fsRect.Left, fsRect.Bottom - fsRect.Top);
+            bool normalCoversIsFullscreen = WindowTracker.LooksLikeFullscreenWindow(fsHandle, fsBounds);
+            long fsStyle = NativeMethods.GetWindowLongPtr(fsHandle, NativeMethods.GWL_STYLE).ToInt64();
+            NativeMethods.SetWindowLongPtr(fsHandle, NativeMethods.GWL_STYLE,
+                (IntPtr)(fsStyle | NativeMethods.WS_MAXIMIZE));
+            bool maximizedExcluded = !WindowTracker.LooksLikeFullscreenWindow(fsHandle, fsBounds);
+            NativeMethods.SetWindowLongPtr(fsHandle, NativeMethods.GWL_STYLE, (IntPtr)fsStyle);
+            fsProbe.Close();
+            Add(checks, "fullscreen.maximized_excluded",
+                normalCoversIsFullscreen && maximizedExcluded,
+                $"cover={normalCoversIsFullscreen}; maximizedExcluded={maximizedExcluded}; style=0x{fsStyle:X}");
+
             // 4-bis. Su una barra più stretta del contenuto le zone si restringono
             // e scorrono al proprio interno: mai fuori dalla riga né sovrapposte.
             foreach (double narrow in new[] { 1024.0, 820.0, 620.0, 480.0 })
@@ -372,6 +432,23 @@ public partial class App
                 $"TaskbarCreated sent; IsRegistered={dock.IsAppBarRegistered}; ApplySucceeded={dock.AppBarApplySucceeded}");
             Add(checks, "explorer_restart.native_rehidden", !NativeTaskbarController.AnyTrayVisible(),
                 $"AnyTrayVisible={NativeTaskbarController.AnyTrayVisible()}");
+
+            // Una riorganizzazione interna (nuova icona, layout, tray) non deve
+            // riapplicare l'AppBar se bordo, altezza e monitor non cambiano:
+            // ogni ABM_SETPOS in più muove l'area di lavoro e fa lampeggiare la barra.
+            await Task.Delay(300);
+            int placesBefore = dock.AppBarPlaceCount;
+            double edgeTopBefore = dock.Top;
+            dock.Reposition();
+            dock.Reposition();
+            dock.ApplySettings();
+            await Task.Delay(160);
+            int placesAfter = dock.AppBarPlaceCount;
+            bool noRedundantPlace = placesBefore == placesAfter &&
+                                    Math.Abs(dock.Top - edgeTopBefore) < 0.5 &&
+                                    dock.AppBarApplySucceeded;
+            Add(checks, "appbar.no_redundant_setpos", noRedundantPlace,
+                $"before={placesBefore}; after={placesAfter}; top={edgeTopBefore:0.#}->{dock.Top:0.#}; ok={dock.AppBarApplySucceeded}");
 
             // 6d. Native notification area: Nebula hosts its own Shell_TrayWnd
             // above Explorer's hidden one, receives the icons sent to the
@@ -477,6 +554,60 @@ public partial class App
                 $"overflow={dockVm.TrayOverflowIcons.Count}; inVm={iconInVm}; zone={trayZone?.Visibility}; " +
                 $"hostFirst={hostIsFirstShellWindow}; first=0x{firstShellWindow.ToInt64():X}; host=0x{trayHost.HostHandle.ToInt64():X}");
 
+            // Un aggiornamento del solo tooltip non deve ricostruire zone o
+            // riposizionare la barra; una seconda icona può aggiornare il layout
+            // ma non deve staccare e riattaccare le zone (lampeggio).
+            List<TrayIconSnapshot> trayBase;
+            lock (traySnapshots)
+                trayBase = traySnapshots.Where(icon => icon.Icon is not null).ToList();
+            int baseIndex = trayBase.FindIndex(icon => icon.Tooltip == "Nebula selftest");
+            TrayIconSnapshot updateBase = trayBase[baseIndex];
+            trayBase[baseIndex] = updateBase with { Tooltip = "Nebula selftest aggiornato" };
+            await Task.Delay(180);
+            dock.UpdateLayout();
+            var trayZoneHost = dock.FindName("ZoneHost") as Panel;
+            object? zoneBlockBefore = trayZoneHost is { Children.Count: > 0 } ? trayZoneHost.Children[0] : null;
+            double trayTopBefore = dock.Top;
+            int trayEvents = 0;
+            void CountTrayEvent() => trayEvents++;
+            dockVm.TrayIconsChanged += CountTrayEvent;
+            dockVm.UpdateTrayIcons(trayBase);
+            await Task.Delay(160);
+            int eventsAfterTooltip = trayEvents;
+            TrayIconViewModel? updatedTrayVm = dockVm.TrayIcons.Concat(dockVm.TrayOverflowIcons)
+                .FirstOrDefault(icon => icon.Id == updateBase.Id);
+            bool tooltipUpdated = updatedTrayVm?.Tooltip == "Nebula selftest aggiornato";
+            var withSecond = new List<TrayIconSnapshot>(trayBase)
+            {
+                updateBase with { Id = "selftest:second", Tooltip = "Seconda icona" }
+            };
+            dockVm.UpdateTrayIcons(withSecond);
+            await Task.Delay(240);
+            dock.UpdateLayout();
+            int eventsAfterSecond = trayEvents;
+            bool zoneStillSame = zoneBlockBefore is not null && trayZoneHost is not null &&
+                                 trayZoneHost.Children.Count > 0 &&
+                                 ReferenceEquals(zoneBlockBefore, trayZoneHost.Children[0]);
+            Rect shellAfterUpdate = dock.ShellBoundsDip;
+            Point shellOriginAfter = dock.PointToScreen(new Point(shellAfterUpdate.Left, shellAfterUpdate.Top));
+            double expectedShellLeft = screen.Bounds.Left + settings.EdgeMargin * scale;
+            bool windowStillThere = dock.IsVisible && !dock.IsHidden &&
+                                    Math.Abs(dock.Top - trayTopBefore) < 0.5 &&
+                                    Math.Abs(shellOriginAfter.X - expectedShellLeft) <= 2.5;
+            bool stableTray = tooltipUpdated && eventsAfterTooltip == 0 && eventsAfterSecond == 1 &&
+                              zoneStillSame && windowStillThere;
+            Add(checks, "tray.updates_stable", stableTray,
+                $"tooltip={tooltipUpdated}; events={eventsAfterTooltip}/{eventsAfterSecond}; " +
+                $"sameZone={zoneStillSame}; top={trayTopBefore:0.#}->{dock.Top:0.#}; " +
+                $"shellLeft={shellOriginAfter.X:0.#} expected={expectedShellLeft:0.#}");
+            List<TrayIconSnapshot> trayOriginal;
+            lock (traySnapshots)
+                trayOriginal = traySnapshots.Where(icon => icon.Icon is not null).ToList();
+            dockVm.UpdateTrayIcons(trayOriginal);
+            await Task.Delay(220);
+            dockVm.TrayIconsChanged -= CountTrayEvent;
+            dock.UpdateLayout();
+
             trayData.uTimeoutOrVersion = 4;
             bool versionSet = Shell_NotifyIconW(4, ref trayData);
             await Task.Delay(350);
@@ -493,6 +624,8 @@ public partial class App
             Add(checks, "tray.native.click_delivered", callbackOk,
                 $"activated={activated}; versionSet={versionSet}; events=[{string.Join(",", probeEvents.Select(e => e.ToString("X")))}]");
 
+            IntPtr shellAtDelete = NativeMethods.FindWindow("Shell_TrayWnd", null);
+            bool hostWasFirstAtDelete = shellAtDelete == trayHost.HostHandle;
             bool iconDeleted = Shell_NotifyIconW(2, ref trayData);
             await WaitUntilAsync(() =>
             {
@@ -514,7 +647,8 @@ public partial class App
             lock (traySnapshots)
                 goneFromSnapshots = !traySnapshots.Any(icon => icon.Id == selftestIconId);
             Add(checks, "tray.native.removed", iconDeleted && goneFromSnapshots && removedFromVm,
-                $"deleted={iconDeleted}; gone={goneFromSnapshots}; removedFromVm={removedFromVm}");
+                $"deleted={iconDeleted}; gone={goneFromSnapshots}; removedFromVm={removedFromVm}; " +
+                $"hostFirstAtDelete={hostWasFirstAtDelete}; first=0x{shellAtDelete.ToInt64():X}");
             trayProbe.Dispose();
 
             // Lo screenshot conserva le icone reali dell'area di notifica
