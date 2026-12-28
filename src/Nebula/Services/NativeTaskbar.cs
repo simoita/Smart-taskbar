@@ -183,14 +183,27 @@ public sealed class NativeTaskbarController
         // Disarm first: showing the tray while the hook is still armed would
         // make the callback hide it again immediately.
         RemoveHideHook();
-        IsApplied = false;
         _canHide = false;
         // Never restore into auto-hide: the user must get a visible bar back.
-        // The state goes first, then every bar is unghosted and shown.
-        SetState(OriginalState & AbsAlwaysOnTop);
-        ShowTray();
-        TryDelete(StateFile);
-        Log.Write("Native taskbar restored.");
+        // The state goes first, then every bar is unghosted and shown; the loop
+        // retries if Explorer is busy or recreates its bar in that instant.
+        int visibleState = OriginalState & AbsAlwaysOnTop;
+        bool shown = false;
+        for (int attempt = 0; attempt < 10; attempt++)
+        {
+            SetState(visibleState);
+            shown = ShowTray();
+            if (shown)
+                break;
+            Thread.Sleep(50);
+        }
+
+        IsApplied = false;
+        if (shown)
+            TryDelete(StateFile);
+        Log.Write(shown
+            ? "Native taskbar restored."
+            : "Native taskbar restore not verified yet; the watchdog will retry after exit.");
     }
 
     /// <summary>
@@ -201,10 +214,20 @@ public sealed class NativeTaskbarController
     {
         try
         {
-            ShowTray();
-            SetState(0);
+            bool shown = false;
+            for (int attempt = 0; attempt < 20; attempt++)
+            {
+                SetState(0);
+                shown = ShowTray();
+                if (shown)
+                    break;
+                Thread.Sleep(50);
+            }
+
             TryDelete(StateFile);
-            Log.Write("Emergency restore: native taskbar shown and pending state cleared.");
+            Log.Write(shown
+                ? "Emergency restore: native taskbar shown and pending state cleared."
+                : "Emergency restore: pending state cleared; native taskbar still not verified visible.");
         }
         catch (Exception ex)
         {
@@ -236,6 +259,23 @@ public sealed class NativeTaskbarController
         {
             List<IntPtr> trays = TrayWindows();
             return trays.Count > 0 && trays.All(IsGhosted);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// True when every shell bar is visible and no longer layered/transparent.
+    /// Used after a restore to be sure the user really gets the Windows taskbar back.
+    /// </summary>
+    public static bool AllTraysRestored()
+    {
+        try
+        {
+            List<IntPtr> trays = TrayWindows();
+            return trays.Count > 0 && trays.All(tray => NativeMethods.IsWindowVisible(tray) && !IsGhosted(tray));
         }
         catch
         {
@@ -296,8 +336,14 @@ public sealed class NativeTaskbarController
                 int.TryParse(lines[0].Trim(), out state);
 
             // Safety first: after a crash leave the bar visible, not auto-hidden.
-            ShowTray();
-            SetState(state & AbsAlwaysOnTop);
+            int visibleState = state & AbsAlwaysOnTop;
+            for (int attempt = 0; attempt < 10; attempt++)
+            {
+                SetState(visibleState);
+                if (ShowTray())
+                    break;
+                Thread.Sleep(50);
+            }
             File.Delete(StateFile);
             Log.Write("Recovered taskbar visibility after unclean exit.");
         }
@@ -459,15 +505,23 @@ public sealed class NativeTaskbarController
 
     private bool WritePending()
     {
+        string? temp = null;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(StateFile)!);
-            File.WriteAllText(StateFile, _session + Environment.NewLine + OriginalState);
+            // Scrittura atomica: il watchdog non deve mai leggere un file a metà
+            // mentre Nebula lo aggiorna (perderebbe lo stato da ripristinare).
+            temp = StateFile + "." + Environment.ProcessId + ".tmp";
+            File.WriteAllText(temp, _session + Environment.NewLine + OriginalState);
+            File.Move(temp, StateFile, true);
+            temp = null;
             return true;
         }
         catch (Exception ex)
         {
             Log.Write("Taskbar recovery state write failed: " + ex.Message);
+            if (temp is not null)
+                TryDelete(temp);
             return false;
         }
     }
@@ -649,19 +703,42 @@ public sealed class NativeTaskbarController
         }
     }
 
-    private static void ShowTray()
+    /// <summary>
+    /// Shows every Explorer shell bar and verifies that it is really visible
+    /// and no longer ghosted/click-through. Retries while Explorer is busy.
+    /// </summary>
+    private static bool ShowTray()
     {
         try
         {
-            foreach (IntPtr tray in TrayWindows())
+            int lastCount = 0;
+            for (int attempt = 0; attempt < 30; attempt++)
             {
-                UnghostTray(tray);
-                NativeMethods.ShowWindow(tray, NativeMethods.SW_SHOW);
+                List<IntPtr> trays = TrayWindows();
+                lastCount = trays.Count;
+                if (trays.Count > 0)
+                {
+                    foreach (IntPtr tray in trays)
+                    {
+                        UnghostTray(tray);
+                        if (!NativeMethods.IsWindowVisible(tray))
+                            NativeMethods.ShowWindow(tray, NativeMethods.SW_SHOW);
+                    }
+
+                    if (trays.All(tray => NativeMethods.IsWindowVisible(tray) && !IsGhosted(tray)))
+                        return true;
+                }
+
+                Thread.Sleep(50);
             }
+
+            Log.Write($"Taskbar show could not be verified (trays={lastCount}).");
+            return false;
         }
         catch (Exception ex)
         {
             Log.Write("Taskbar show failed: " + ex.Message);
+            return false;
         }
     }
 

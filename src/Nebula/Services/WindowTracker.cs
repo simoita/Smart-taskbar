@@ -411,6 +411,14 @@ public sealed class WindowTracker
         });
     }
 
+    private static readonly string[] ShellOnlyClasses =
+    {
+        "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd",
+        "NebulaDock", "NebulaOverlay", "Windows.UI.Core.CoreWindow",
+        "MultitaskingViewFrame", "XamlExplorerHostIslandWindow",
+        "Shell_InputSwitchTopLevelWindow", "ForegroundStaging"
+    };
+
     public bool IsForegroundFullscreen(System.Drawing.Rectangle? targetBounds = null)
     {
         IntPtr foreground = NativeMethods.GetForegroundWindow();
@@ -419,11 +427,11 @@ public sealed class WindowTracker
 
         uint pid;
         NativeMethods.GetWindowThreadProcessId(foreground, out pid);
-        if (pid == _ownPid)
+        if (pid == (uint)_ownPid)
             return false;
 
         string cls = ReadClass(foreground);
-        if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd")
+        if (ShellOnlyClasses.Contains(cls, StringComparer.Ordinal))
             return false;
 
         System.Drawing.Rectangle bounds = targetBounds
@@ -437,45 +445,73 @@ public sealed class WindowTracker
     /// True when a visible top-level window covers this whole monitor, even if
     /// it is not the foreground one: a fullscreen game on a second screen must
     /// still put the bar on that screen into auto-hide while the user works on
-    /// another monitor.
+    /// another monitor. All top-level windows are scanned (not only the apps
+    /// listed in the dock) so UWP and borderless players are recognized too.
     /// </summary>
     public bool IsFullscreenOnScreen(System.Drawing.Rectangle bounds)
     {
         if (IsForegroundFullscreen(bounds))
             return true;
 
-        foreach (AppGroup group in _groups)
+        bool found = false;
+        try
         {
-            foreach (TrackedWindow window in group.Windows)
+            NativeMethods.EnumWindows((hwnd, _) =>
             {
-                if (LooksLikeFullscreenWindow(window.Handle, bounds))
+                if (!NativeMethods.IsWindowVisible(hwnd))
                     return true;
-            }
+
+                NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
+                if (pid == (uint)_ownPid)
+                    return true;
+
+                string cls = ReadClass(hwnd);
+                if (ShellOnlyClasses.Contains(cls, StringComparer.Ordinal))
+                    return true;
+
+                if (LooksLikeFullscreenWindow(hwnd, bounds))
+                {
+                    found = true;
+                    return false;
+                }
+
+                return true;
+            }, IntPtr.Zero);
+        }
+        catch
+        {
+            // Se l'enumerazione fallisce resta il solo controllo in primo piano.
         }
 
-        return false;
+        return found;
     }
 
     /// <summary>
-    /// Riconosce il vero schermo intero: una finestra massimizzata normale
-    /// (WS_MAXIMIZE con barra del titolo) non basta. Quando la shell non
-    /// rispetta per un attimo l'AppBar, una finestra massimizzata occupa tutto
-    /// il monitor e faceva entrare la barra in auto-hide, facendola sparire e
-    /// ricomparire di continuo. I giochi e i player in fullscreen senza cornice
-    /// restano riconosciuti.
+    /// Riconosce il vero schermo intero: una finestra massimizzata non basta,
+    /// nemmeno se ha una barra del titolo personalizzata o nessuna barra del
+    /// titolo. Quando la shell non rispetta per un attimo l'AppBar, una finestra
+    /// massimizzata occupa tutto il monitor e faceva entrare la barra in
+    /// auto-hide, facendola sparire e ricomparire di continuo. Restano esclusi
+    /// anche i finestroni "fantasma" delle app UWP sospese o su un altro
+    /// desktop virtuale (cloaked) e le finestre strumento o non attivabili.
+    /// I giochi e i player in fullscreen senza cornice restano riconosciuti.
     /// </summary>
     internal static bool LooksLikeFullscreenWindow(IntPtr hwnd, System.Drawing.Rectangle bounds)
     {
         if (hwnd == IntPtr.Zero || !NativeMethods.IsWindowVisible(hwnd) || NativeMethods.IsIconic(hwnd))
             return false;
 
+        int cloaked = 0;
+        if (NativeMethods.DwmGetWindowAttribute(hwnd, NativeMethods.DWMWA_CLOAKED, out cloaked, sizeof(int)) == 0 &&
+            cloaked != 0)
+            return false;
+
         long style = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_STYLE).ToInt64();
-        if ((style & NativeMethods.WS_MAXIMIZE) != 0 &&
-            (style & NativeMethods.WS_CAPTION) == NativeMethods.WS_CAPTION)
+        if ((style & NativeMethods.WS_MAXIMIZE) != 0 || NativeMethods.IsZoomed(hwnd))
             return false;
 
         long exStyle = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE).ToInt64();
-        if ((exStyle & NativeMethods.WS_EX_TOOLWINDOW) != 0)
+        if ((exStyle & (NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE)) != 0)
             return false;
 
         if (!NativeMethods.GetWindowRect(hwnd, out NativeMethods.RECT rect))

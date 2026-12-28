@@ -102,6 +102,7 @@ public partial class DockWindow : Window
     private bool _islandColumnLayout;
     private double _zoneAvailableWidth;
     private bool _zoneFitPending;
+    private bool _fittingZones;
     private bool _zonesSqueezed;
     private TaskbarWidgetViewModel? _widgetDragSource;
     private bool _widgetDragging;
@@ -644,135 +645,252 @@ public partial class DockWindow : Window
         if (_zoneBlocks.Count == 0)
             return;
 
-        // Azzera i limiti precedenti per misurare la larghezza naturale.
-        if (DockItemsScroller is not null)
-            DockItemsScroller.MaxWidth = double.PositiveInfinity;
-        if (ActionsScroller is not null)
-            ActionsScroller.MaxWidth = double.PositiveInfinity;
-        if (WidgetScroller is not null)
-            WidgetScroller.MaxWidth = double.PositiveInfinity;
-        foreach ((FrameworkElement previous, _, _) in _zoneBlocks)
-            previous.ClearValue(FrameworkElement.MaxWidthProperty);
-        _zonesSqueezed = false;
-
-        int count = _zoneBlocks.Count;
-        double[] natural = new double[count];   // blocco intero, margine compreso
-        double[] margin = new double[count];
-        double[] overhead = new double[count];  // bordo/pillola/divisore intorno alla zona
-        double[] floor = new double[count];     // larghezza minima: parti fisse della zona
-        double[] scale = new double[count];
-        double[] zoneNatural = new double[count];
-        double[] appsFixed = new double[count]; // Start, slot capsula e separatore (non scalati)
-
-        for (int i = 0; i < count; i++)
+        _fittingZones = true;
+        try
         {
-            (FrameworkElement block, FrameworkElement zone, string key) = _zoneBlocks[i];
-            Thickness blockMargin = block.Margin;
-            margin[i] = Math.Max(0, blockMargin.Left) + Math.Max(0, blockMargin.Right);
+            int count = _zoneBlocks.Count;
+            double[] natural = new double[count];   // blocco intero, margine compreso
+            double[] margin = new double[count];
+            double[] overhead = new double[count];  // bordo/pillola/divisore intorno alla zona
+            double[] floor = new double[count];     // larghezza minima: parti fisse della zona
+            double[] scale = new double[count];
+            double[] zoneNatural = new double[count];
+            double[] appsFixed = new double[count]; // Start, slot capsula e separatore (non scalati)
 
-            zone.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            zoneNatural[i] = zone.DesiredSize.Width;
-            block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            natural[i] = block.DesiredSize.Width + margin[i];
-            overhead[i] = Math.Max(0, block.DesiredSize.Width - zoneNatural[i]);
-
-            double factor = zone.LayoutTransform is ScaleTransform transform ? transform.ScaleX : 1;
-            scale[i] = Math.Max(0.1, Math.Abs(factor));
-            floor[i] = margin[i] + overhead[i];
-
-            if (key == "apps" && DockItems is not null)
+            void MeasureZones()
             {
-                // Start, slot della capsula e separatore restano fissi: sono il
-                // pavimento sotto cui il gruppo app non può scendere.
-                DockItems.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                appsFixed[i] = Math.Max(0, zoneNatural[i] / scale[i] - DockItems.DesiredSize.Width);
-                floor[i] += appsFixed[i] * scale[i];
-            }
-        }
+                // Azzera i limiti precedenti per misurare la larghezza naturale.
+                if (DockItemsScroller is not null)
+                    DockItemsScroller.MaxWidth = double.PositiveInfinity;
+                if (ActionsScroller is not null)
+                    ActionsScroller.MaxWidth = double.PositiveInfinity;
+                if (WidgetScroller is not null)
+                    WidgetScroller.MaxWidth = double.PositiveInfinity;
+                foreach ((FrameworkElement previous, _, _) in _zoneBlocks)
+                    previous.ClearValue(FrameworkElement.MaxWidthProperty);
+                _zonesSqueezed = false;
 
-        bool squeezed = natural.Sum() > available + 0.5;
-        int centreIndex = _islandColumnLayout && count == 3
-            ? _zoneBlocks.FindIndex(entry => entry.Key == "apps")
-            : -1;
-        double[] budgets;
+                // Dopo un cambio di misure compatte le vecchie DesiredSize
+                // restano in cache finché WPF non rifà il layout: forzarlo qui
+                // è ciò che rende vera la misura della passata successiva.
+                UpdateLayout();
 
-        if (centreIndex >= 0)
-        {
-            // Il gruppo app (Start e capsula) sta in una colonna centrale ampia
-            // quanto il suo contenuto; ai lati restano due colonne stellari
-            // uguali. Ogni zona laterale non può superare la propria colonna:
-            // così resta dentro i propri limiti e scorre, senza finire sopra il
-            // gruppo centrale o tagliarsi.
-            double[] general = squeezed ? FitBudgets(natural, available, floor) : natural;
-            double minimumCentre = Math.Min(natural[centreIndex], floor[centreIndex]);
-            double centre = Math.Min(natural[centreIndex], Math.Max(general[centreIndex], minimumCentre));
-            double column = Math.Max(0, (available - centre) / 2);
-            budgets = new double[count];
-            budgets[centreIndex] = centre;
-
-            for (int side = 0; side < 2; side++)
-            {
-                var indices = new List<int>();
                 for (int i = 0; i < count; i++)
                 {
-                    if (i == centreIndex || (i < centreIndex) != (side == 0))
+                    (FrameworkElement block, FrameworkElement zone, string key) = _zoneBlocks[i];
+                    Thickness blockMargin = block.Margin;
+                    margin[i] = Math.Max(0, blockMargin.Left) + Math.Max(0, blockMargin.Right);
+
+                    zone.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    zoneNatural[i] = zone.DesiredSize.Width;
+                    block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    natural[i] = block.DesiredSize.Width + margin[i];
+                    overhead[i] = Math.Max(0, block.DesiredSize.Width - zoneNatural[i]);
+
+                    double factor = zone.LayoutTransform is ScaleTransform transform ? transform.ScaleX : 1;
+                    scale[i] = Math.Max(0.1, Math.Abs(factor));
+                    floor[i] = margin[i] + overhead[i];
+
+                    if (key == "apps" && DockItems is not null)
+                    {
+                        // Start, slot della capsula e separatore restano fissi: sono il
+                        // pavimento sotto cui il gruppo app non può scendere.
+                        DockItems.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        appsFixed[i] = Math.Max(0, zoneNatural[i] / scale[i] - DockItems.DesiredSize.Width);
+                        floor[i] += appsFixed[i] * scale[i];
+                    }
+                }
+            }
+
+            int appsIndex = _zoneBlocks.FindIndex(entry => entry.Key == "apps");
+            double[] budgets = Array.Empty<double>();
+            double minimumBase = 120;
+            bool triedUncompact = false;
+
+            // Su barre strette le app aperte hanno la precedenza: si nascondono
+            // le fissate chiuse e si riduce lo slot delle app quanto basta. Il
+            // ciclo rimisura davvero dopo ogni cambio, così il risultato è
+            // verificato su misure WPF e non su stime.
+            for (int pass = 0; pass < 8; pass++)
+            {
+                MeasureZones();
+                bool squeezed = natural.Sum() > available + 0.5;
+
+                if (!squeezed && (_vm.CompactApps || _vm.AppCompactScale < 0.999))
+                {
+                    if (!triedUncompact)
+                    {
+                        triedUncompact = true;
+                        _vm.SetAppCompactLayout(false, 1);
                         continue;
-                    indices.Add(i);
+                    }
                 }
 
-                if (indices.Count == 0)
-                    continue;
+                bool hasOpenApps = appsIndex >= 0 && _vm.Settings.ShowRunning &&
+                                   _vm.Items.Any(item => item.IsRunning);
+                double appMax = 0;
+                if (squeezed && hasOpenApps)
+                {
+                    minimumBase = 72;
+                    if (!_vm.CompactApps)
+                    {
+                        // Prima si mettono da parte le fissate chiuse, senza
+                        // ancora toccare le dimensioni delle icone.
+                        triedUncompact = true;
+                        _vm.SetAppCompactLayout(true, 1);
+                        continue;
+                    }
 
-                double[] sideNatural = indices.Select(i => natural[i]).ToArray();
-                double[] sideFloor = indices.Select(i => floor[i]).ToArray();
-                double[] sideBudgets = sideNatural.Sum() > column + 0.5
-                    ? FitBudgets(sideNatural, column, sideFloor)
-                    : sideNatural;
-                for (int k = 0; k < indices.Count; k++)
-                    budgets[indices[k]] = sideBudgets[k];
+                    double otherMin = 0;
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (i == appsIndex)
+                            continue;
+                        otherMin += Math.Min(natural[i], Math.Max(72, floor[i]));
+                    }
+
+                    appMax = Math.Max(
+                        Math.Min(natural[appsIndex], Math.Max(72, floor[appsIndex])),
+                        available - otherMin);
+                    double zoneScale = Math.Max(0.1, scale[appsIndex]);
+                    double zoneLocal = Math.Max(0, (appMax - margin[appsIndex] - overhead[appsIndex]) / zoneScale);
+                    double targetContent = Math.Max(1, zoneLocal - appsFixed[appsIndex]);
+                    double currentContent = Math.Max(1, natural[appsIndex] / zoneScale - appsFixed[appsIndex]);
+
+                    if (natural[appsIndex] > appMax + 0.5)
+                    {
+                        if (_vm.AppCompactScale > 0.505)
+                        {
+                            // Stima proporzionale con un piccolo margine: la
+                            // passata successiva rimisura e corregge.
+                            double factor = Math.Max(0.5,
+                                _vm.AppCompactScale * targetContent / currentContent * 0.99);
+                            if (factor < _vm.AppCompactScale - 0.005)
+                            {
+                                _vm.SetAppCompactLayout(true, factor);
+                                continue;
+                            }
+                        }
+                    }
+                    else if (_vm.AppCompactScale < 0.999)
+                    {
+                        // C'è spazio: si riallarga solo se il guadagno è visibile,
+                        // così le micro-oscillazioni di arrotondamento non fanno
+                        // lampeggiare le icone tra due misure.
+                        double grow = Math.Clamp(
+                            _vm.AppCompactScale * targetContent / currentContent, 0.5, 1.0);
+                        if (grow >= _vm.AppCompactScale + 0.04)
+                        {
+                            _vm.SetAppCompactLayout(true, grow);
+                            continue;
+                        }
+                    }
+
+                    // Le app restano intere: sono le altre zone a scorrere.
+                    floor[appsIndex] = natural[appsIndex];
+                }
+                else if (squeezed && !hasOpenApps && (_vm.CompactApps || _vm.AppCompactScale < 0.999))
+                {
+                    if (!triedUncompact)
+                    {
+                        triedUncompact = true;
+                        _vm.SetAppCompactLayout(false, 1);
+                        continue;
+                    }
+                }
+
+                int centreIndex = _islandColumnLayout && count == 3
+                    ? _zoneBlocks.FindIndex(entry => entry.Key == "apps")
+                    : -1;
+
+                if (centreIndex >= 0)
+                {
+                    // Il gruppo app (Start e capsula) sta in una colonna centrale ampia
+                    // quanto il suo contenuto; ai lati restano due colonne stellari
+                    // uguali. Ogni zona laterale non può superare la propria colonna:
+                    // così resta dentro i propri limiti e scorre, senza finire sopra il
+                    // gruppo centrale o tagliarsi.
+                    double[] general = squeezed ? FitBudgets(natural, available, floor, minimumBase) : natural;
+                    double minimumCentre = Math.Min(natural[centreIndex], floor[centreIndex]);
+                    double centre = squeezed
+                        ? Math.Min(natural[centreIndex], Math.Max(general[centreIndex], minimumCentre))
+                        : natural[centreIndex];
+                    double column = Math.Max(0, (available - centre) / 2);
+                    budgets = new double[count];
+                    budgets[centreIndex] = centre;
+
+                    for (int side = 0; side < 2; side++)
+                    {
+                        var indices = new List<int>();
+                        for (int i = 0; i < count; i++)
+                        {
+                            if (i == centreIndex || (i < centreIndex) != (side == 0))
+                                continue;
+                            indices.Add(i);
+                        }
+
+                        if (indices.Count == 0)
+                            continue;
+
+                        double[] sideNatural = indices.Select(i => natural[i]).ToArray();
+                        double[] sideFloor = indices.Select(i => floor[i]).ToArray();
+                        double[] sideBudgets = sideNatural.Sum() > column + 0.5
+                            ? FitBudgets(sideNatural, column, sideFloor, minimumBase)
+                            : sideNatural;
+                        for (int k = 0; k < indices.Count; k++)
+                            budgets[indices[k]] = sideBudgets[k];
+                    }
+                }
+                else
+                {
+                    budgets = FitBudgets(natural, available, floor, minimumBase);
+                }
+
+                break;
+            }
+
+            if (budgets.Length == 0)
+                budgets = FitBudgets(natural, available, floor, minimumBase);
+
+            for (int i = 0; i < count; i++)
+            {
+                if (budgets[i] < natural[i] - 0.5)
+                    _zonesSqueezed = true;
+
+                // Il blocco (compresa la pillola delle zone separate) non può mai
+                // superare il proprio budget: così non copre le zone vicine né
+                // esce dallo schermo.
+                double maxBlock = Math.Max(0, budgets[i] - margin[i]);
+                if (double.IsInfinity(_zoneBlocks[i].Block.MaxWidth) ||
+                    Math.Abs(_zoneBlocks[i].Block.MaxWidth - maxBlock) > 0.5)
+                    _zoneBlocks[i].Block.MaxWidth = maxBlock;
+
+                double inner = Math.Max(0, budgets[i] - margin[i] - overhead[i]) / scale[i];
+                string key = _zoneBlocks[i].Key;
+                if (key == "apps" && DockItemsScroller is not null && DockItems is not null)
+                {
+                    // Start, slot della capsula e separatore restano fissi: scorrono
+                    // solo le icone delle app.
+                    DockItemsScroller.MaxWidth = Math.Max(0, inner - appsFixed[i]);
+                }
+                else if (key == "actions" && ActionsScroller is not null)
+                {
+                    ActionsScroller.MaxWidth = inner;
+                }
+                else if (key == "system" && WidgetScroller is not null)
+                {
+                    WidgetScroller.MaxWidth = inner;
+                }
             }
         }
-        else
+        finally
         {
-            if (!squeezed)
-                return;
-            budgets = FitBudgets(natural, available, floor);
-        }
-
-        for (int i = 0; i < count; i++)
-        {
-            if (budgets[i] < natural[i] - 0.5)
-                _zonesSqueezed = true;
-
-            // Il blocco (compresa la pillola delle zone separate) non può mai
-            // superare il proprio budget: così non copre le zone vicine né
-            // esce dallo schermo.
-            double maxBlock = Math.Max(0, budgets[i] - margin[i]);
-            if (double.IsInfinity(_zoneBlocks[i].Block.MaxWidth) ||
-                Math.Abs(_zoneBlocks[i].Block.MaxWidth - maxBlock) > 0.5)
-                _zoneBlocks[i].Block.MaxWidth = maxBlock;
-
-            double inner = Math.Max(0, budgets[i] - margin[i] - overhead[i]) / scale[i];
-            string key = _zoneBlocks[i].Key;
-            if (key == "apps" && DockItemsScroller is not null && DockItems is not null)
-            {
-                // Start, slot della capsula e separatore restano fissi: scorrono
-                // solo le icone delle app.
-                DockItemsScroller.MaxWidth = Math.Max(0, inner - appsFixed[i]);
-            }
-            else if (key == "actions" && ActionsScroller is not null)
-            {
-                ActionsScroller.MaxWidth = inner;
-            }
-            else if (key == "system" && WidgetScroller is not null)
-            {
-                WidgetScroller.MaxWidth = inner;
-            }
+            _fittingZones = false;
         }
     }
 
     /// <summary>Ripartisce lo spazio tra blocchi di larghezza naturale data.</summary>
-    internal static double[] FitBudgets(double[] natural, double available, double[]? floors = null)
+    internal static double[] FitBudgets(double[] natural, double available, double[]? floors = null, double minimumBase = 120)
     {
         int count = natural.Length;
         double[] budgets = new double[count];
@@ -792,7 +910,7 @@ public partial class DockWindow : Window
         for (int i = 0; i < count; i++)
         {
             double floor = floors is not null && i < floors.Length ? floors[i] : 0;
-            minimum[i] = Math.Min(Math.Max(0, natural[i]), Math.Max(120, floor));
+            minimum[i] = Math.Min(Math.Max(0, natural[i]), Math.Max(minimumBase, floor));
             minSum += minimum[i];
         }
 
@@ -814,7 +932,7 @@ public partial class DockWindow : Window
     /// <summary>Ricalcola i limiti quando cambia il contenuto delle zone (icone, pin).</summary>
     private void ScheduleZoneFit()
     {
-        if (_zoneFitPending || _zoneAvailableWidth < 1)
+        if (_fittingZones || _zoneFitPending || _zoneAvailableWidth < 1)
             return;
 
         _zoneFitPending = true;
@@ -874,6 +992,65 @@ public partial class DockWindow : Window
                             string.Join(", ", rects.Select(r => $"{r.Key}={r.Rect.Left:0.#}..{r.Rect.Right:0.#}")) +
                             (outside.Count > 0 ? "; fuori=" + string.Join(",", outside) : "") +
                             (overlaps.Count > 0 ? "; sovrapposti=" + string.Join(",", overlaps) : "");
+            return (pass, detail);
+        }
+        finally
+        {
+            ZoneHost.ClearValue(FrameworkElement.WidthProperty);
+            Reposition();
+        }
+    }
+
+    /// <summary>
+    /// Verifica che, alla larghezza indicata, tutte le app aperte stiano dentro
+    /// la zona app senza scorrere: su schermi piccoli la barra stringe le icone
+    /// e nasconde le fissate chiuse invece di spingere le app aperte fuori vista.
+    /// </summary>
+    internal (bool Pass, string Detail) CheckOpenAppsFitAtWidth(double widthDip)
+    {
+        try
+        {
+            FitZonesToWidth(widthDip);
+            ZoneHost.Width = widthDip;
+            UpdateLayout();
+            DockItems?.UpdateLayout();
+            DockItemsScroller?.UpdateLayout();
+
+            double viewport = DockItemsScroller?.ViewportWidth ?? 0;
+            double scroll = DockItemsScroller?.ScrollableWidth ?? 0;
+            int running = _vm.Items.Count(item => item.IsRunning);
+            int total = _vm.Items.Count;
+            bool allInside = running > 0 && DockItems is not null && DockItemsScroller is not null;
+            var outside = new List<string>();
+
+            if (allInside)
+            {
+                foreach (DockItemViewModel item in _vm.Items.Where(item => item.IsRunning))
+                {
+                    if (DockItems!.ItemContainerGenerator.ContainerFromItem(item) is not FrameworkElement container)
+                    {
+                        allInside = false;
+                        outside.Add(item.Name + ":senza-ui");
+                        continue;
+                    }
+
+                    Point origin = container.TransformToAncestor(DockItemsScroller!).Transform(new Point(0, 0));
+                    if (origin.X < -1 || origin.X + container.ActualWidth > viewport + 1 ||
+                        container.ActualWidth < 2)
+                    {
+                        allInside = false;
+                        outside.Add($"{item.Name}={origin.X:0.#}..{(origin.X + container.ActualWidth):0.#}");
+                    }
+                }
+            }
+
+            int closed = _vm.Items.Count(item => !item.IsRunning);
+            bool pinsYielded = !_vm.CompactApps || closed == 0;
+            bool pass = allInside && scroll <= 1.0 && pinsYielded;
+            string detail = $"width={widthDip:0}; compact={_vm.CompactApps}; " +
+                            $"scale={_vm.AppCompactScale:0.##}; open={running}/{total}; closed={closed}; " +
+                            $"scroll={scroll:0.#}; viewport={viewport:0.#}; squeezed={_zonesSqueezed}" +
+                            (outside.Count > 0 ? "; fuori=" + string.Join(",", outside) : "");
             return (pass, detail);
         }
         finally
@@ -1496,9 +1673,9 @@ public partial class DockWindow : Window
 
         // A visible bar without auto-hide has nothing time-critical to watch:
         // 1 Hz is enough for the AppBar guard and the fullscreen check, and it
-        // halves the wake-ups of an idle session. Auto-hide needs 500 ms so the
-        // reveal still feels immediate.
-        int wantedInterval = _vm.Settings.AutoHideDock || _hidden ? 500 : 1000;
+        // halves the wake-ups of an idle session. Auto-hide, a hidden bar and
+        // an active fullscreen check need 500 ms so hide and reveal feel immediate.
+        int wantedInterval = _vm.Settings.AutoHideDock || _hidden || _fullscreenSeen > 0 ? 500 : 1000;
         if (Math.Abs(_watchTimer.Interval.TotalMilliseconds - wantedInterval) > 1)
             _watchTimer.Interval = TimeSpan.FromMilliseconds(wantedInterval);
 
@@ -1519,7 +1696,7 @@ public partial class DockWindow : Window
         {
             _fullscreenSeen = 0;
         }
-        else if (_tick % 2 == 0 || _hidden)
+        else
         {
             try
             {
@@ -1544,7 +1721,7 @@ public partial class DockWindow : Window
         bool fullscreen = _fullscreenSeen >= 2;
 
 
-        if (!_hidden && _tick % 8 == 0 &&
+        if (_tick % 8 == 0 &&
             _vm.Settings.ReplaceWindowsTaskbar && _vm.Settings.ReserveTaskbarSpace &&
             (!_appBar.IsRegistered || !AppBarApplySucceeded))
         {
@@ -1564,12 +1741,15 @@ public partial class DockWindow : Window
         // against this bar's own bounds.
         bool autoHide = _vm.Settings.AutoHideDock || fullscreen;
         bool nearEdge = autoHide && IsCursorNearEdge();
-        bool shouldHide = _userHidden || (autoHide && !IsMouseOver && !nearEdge);
+        bool pointerInside = IsMouseOver || IsPointerOverDock();
+        bool interacting = IsDockInteractionActive();
+        long now = Environment.TickCount64;
+        bool shouldHide = ShouldHideDock(autoHide, _userHidden, pointerInside, nearEdge, interacting,
+            _autoShowTick, now);
 
-        // Dopo una ricomparsa automatica lascia il tempo di raggiungere la
-        // barra: il puntatore che sfiora il bordo per un istante non la
-        // richiude subito, evitando un continuo scompare/ricompare.
-        if (!_userHidden && autoHide && Environment.TickCount64 - _autoShowTick < 650)
+        // Non chiudere la barra mentre è ancora in ingresso o in uscita: solo
+        // il tick successivo, a animazione finita, decide di nuovo.
+        if (shouldHide && !_hidden && (_animating || _revealing))
             shouldHide = false;
 
         // A bar without an AppBar reservation can sit above a maximized window;
@@ -1578,10 +1758,70 @@ public partial class DockWindow : Window
             _vm.Settings.ReserveTaskbarSpace && !AppBarApplySucceeded)
             shouldHide = _userHidden;
 
+        // In fullscreen the bar is revealed on top of a borderless or topmost
+        // window: bring it back to the top of the topmost band every tick while
+        // the pointer is on it (or the bar is in its grace period).
+        if (!_hidden && autoHide && (fullscreen || nearEdge || pointerInside || interacting ||
+            now - _autoShowTick < 1000))
+            PromoteDock();
+
         if (shouldHide && !_hidden)
             HideDock();
         else if (!shouldHide && _hidden)
             ShowDock();
+    }
+
+    /// <summary>
+    /// Regola unica di visibilità della barra: resta nascosta se l'utente l'ha
+    /// chiusa, oppure in auto-hide/schermo intero solo quando il puntatore non
+    /// è sulla barra né sul bordo, nessun menu/anteprima è aperto e il tempo di
+    /// grazia dopo la ricomparsa è finito.
+    /// </summary>
+    internal static bool ShouldHideDock(bool autoHide, bool userHidden, bool pointerInside,
+        bool nearEdge, bool interacting, long autoShowTick, long now, int graceMs = 650)
+    {
+        if (userHidden)
+            return true;
+        if (!autoHide)
+            return false;
+        if (pointerInside || nearEdge || interacting)
+            return false;
+        return now - autoShowTick >= graceMs;
+    }
+
+    /// <summary>True when the pointer is physically over the bar window.</summary>
+    private bool IsPointerOverDock()
+    {
+        if (!IsVisible || _hiddenForTaskbarRestore)
+            return false;
+
+        IntPtr handle = _hwndSource?.Handle ?? IntPtr.Zero;
+        if (handle == IntPtr.Zero || !NativeMethods.GetCursorPos(out NativeMethods.POINT point))
+            return false;
+
+        if (!NativeMethods.GetWindowRect(handle, out NativeMethods.RECT rect))
+            return false;
+
+        return point.X >= rect.Left - 1 && point.X <= rect.Right + 1 &&
+               point.Y >= rect.Top - 1 && point.Y <= rect.Bottom + 1;
+    }
+
+    private bool IsDockInteractionActive()
+    {
+        if (TrayOverflowPopup is { IsOpen: true })
+            return true;
+        if (_preview is { IsVisible: true })
+            return true;
+
+        return _previewShowTimer.IsEnabled || _previewHideTimer.IsEnabled;
+    }
+
+    private void PromoteDock()
+    {
+        if (_hiddenForTaskbarRestore || _hwndSource is null)
+            return;
+
+        ZOrder.SetTopmost(_hwndSource.Handle);
     }
 
     private bool IsCursorNearEdge()
@@ -1639,11 +1879,13 @@ public partial class DockWindow : Window
         _hidden = false;
         _autoShowTick = Environment.TickCount64;
         double target = VisibleTop();
+        PromoteDock();
 
         if (!_vm.Settings.AnimationsEnabled)
         {
             BeginAnimation(TopProperty, null);
             Top = target;
+            PromoteDock();
             return;
         }
 
@@ -1658,6 +1900,7 @@ public partial class DockWindow : Window
             Top = target;
             BeginAnimation(TopProperty, null);
             _animating = false;
+            PromoteDock();
         };
         BeginAnimation(TopProperty, animation);
     }

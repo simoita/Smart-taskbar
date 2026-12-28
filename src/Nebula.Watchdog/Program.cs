@@ -55,6 +55,23 @@ internal static class Program
             Log($"watchdog armed pid={parentPid} session={session[..Math.Min(8, session.Length)]}" +
                 (timeoutSeconds > 0 ? $" timeout={timeoutSeconds}s" : ""));
 
+            // Ricorda lo stato originale già all'avvio: se il file pendente
+            // venisse cancellato o riscritto a metà proprio mentre il processo
+            // muore, il ripristino ha comunque lo stato giusto da rimettere.
+            int fallbackState = 0;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                (string Session, int State)? initial = ReadPending();
+                if (initial is not null)
+                {
+                    if (string.Equals(initial.Value.Session, session, StringComparison.Ordinal))
+                        fallbackState = initial.Value.State & (int)AbsAlwaysOnTop;
+                    break;
+                }
+
+                Thread.Sleep(50);
+            }
+
             IntPtr handle = OpenProcess(Synchronize | Terminate, false, parentPid);
             if (handle != IntPtr.Zero)
             {
@@ -82,7 +99,7 @@ internal static class Program
             // Give a clean shutdown the chance to restore first.
             Thread.Sleep(180);
             RestoreTabs();
-            RestorePending(session);
+            RestorePending(session, fallbackState);
         }
         catch (Exception ex)
         {
@@ -90,16 +107,11 @@ internal static class Program
         }
     }
 
-    private static void RestorePending(string session)
+    private static void RestorePending(string session, int fallbackState)
     {
         (string Session, int State)? pending = ReadPending();
-        if (pending is null)
-        {
-            Log("no pending state; nothing to restore");
-            return;
-        }
-
-        if (!string.Equals(pending.Value.Session, session, StringComparison.Ordinal))
+        if (pending is not null &&
+            !string.Equals(pending.Value.Session, session, StringComparison.Ordinal))
         {
             Log("pending state belongs to another session; leaving it alone");
             return;
@@ -107,10 +119,23 @@ internal static class Program
 
         // A crash restore always leaves the bar on screen. Auto-hide would hide it
         // again and defeat the safety guarantee; keep the always-on-top bit only.
-        int visibleState = pending.Value.State & (int)AbsAlwaysOnTop;
-        RestoreTaskbar(visibleState);
-        TryDeletePending();
-        Log($"taskbar restored after parent exit (state={visibleState})");
+        // Se il file pendente manca (uscita pulita già avvenuta o file perso),
+        // verifichiamo comunque che la taskbar di Explorer sia visibile e non
+        // "fantasma": il ripristino è idempotente e non lascia mai l'utente senza barra.
+        int state = pending is not null ? pending.Value.State : fallbackState;
+        int visibleState = state & (int)AbsAlwaysOnTop;
+        bool restored = RestoreTaskbar(visibleState);
+        if (restored)
+        {
+            TryDeletePending();
+            Log(pending is not null
+                ? $"taskbar restored after parent exit (state={visibleState})"
+                : $"taskbar verified visible after parent exit (state={visibleState})");
+        }
+        else
+        {
+            Log("taskbar restore could not be verified; pending state kept for the next start");
+        }
     }
 
     private static void RestoreTabs()
@@ -251,28 +276,34 @@ internal static class Program
         return null;
     }
 
-    private static void RestoreTaskbar(int state)
+    private static bool RestoreTaskbar(int state)
     {
-        for (int attempt = 0; attempt < 24; attempt++)
+        // Explorer può essere a metà riavvio: si riprova abbastanza a lungo da
+        // aspettare la nuova Shell_TrayWnd senza rinunciare al ripristino.
+        for (int attempt = 0; attempt < 40; attempt++)
         {
             List<IntPtr> trays = TrayWindows();
             int restored = 0;
             foreach (IntPtr tray in trays)
             {
                 // La barra può essere ancora "fantasma" (layered, alpha 0,
-                // click-through): prima si rimette normale, poi si mostra.
+                // click-through): prima si rimette normale, poi si toglie
+                // l'auto-hide e si mostra.
                 Unghost(tray);
-                ShowWindow(tray, SwShow);
                 SetState(tray, state);
-                if (IsWindowVisible(tray))
+                if (!IsWindowVisible(tray))
+                    ShowWindow(tray, SwShow);
+                if (IsWindowVisible(tray) && !IsGhosted(tray))
                     restored++;
             }
 
             if (trays.Count > 0 && restored == trays.Count)
-                return;
+                return true;
 
-            Thread.Sleep(125);
+            Thread.Sleep(150);
         }
+
+        return false;
     }
 
     /// <summary>
@@ -346,11 +377,13 @@ internal static class Program
         try
         {
             long style = GetWindowLongPtr(tray, GwlExStyle).ToInt64();
-            if ((style & (WsExLayered | WsExTransparent)) == 0)
+            const long ghost = WsExLayered | WsExTransparent;
+            if ((style & ghost) == 0)
                 return;
 
-            SetLayeredWindowAttributes(tray, 0, 255, LwaAlpha);
-            SetWindowLongPtr(tray, GwlExStyle, (IntPtr)(style & ~(WsExLayered | WsExTransparent)));
+            if ((style & WsExLayered) != 0)
+                SetLayeredWindowAttributes(tray, 0, 255, LwaAlpha);
+            SetWindowLongPtr(tray, GwlExStyle, (IntPtr)(style & ~ghost));
             SetWindowPos(tray, IntPtr.Zero, 0, 0, 0, 0,
                 SwpNoSize | SwpNoMove | SwpNoZOrder | SwpNoActivate |
                 SwpFrameChanged | SwpAsyncWindowPos);
@@ -358,6 +391,29 @@ internal static class Program
         catch
         {
             // Best effort: the show attempt below is still made.
+        }
+    }
+
+    private static bool IsGhosted(IntPtr tray)
+    {
+        try
+        {
+            if (tray == IntPtr.Zero || !IsWindow(tray))
+                return false;
+
+            long style = GetWindowLongPtr(tray, GwlExStyle).ToInt64();
+            const long ghost = WsExLayered | WsExTransparent;
+            if ((style & ghost) != ghost)
+                return false;
+
+            if (!GetLayeredWindowAttributes(tray, out _, out byte alpha, out uint flags))
+                return false;
+
+            return alpha == 0 && (flags & LwaAlpha) != 0;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -482,8 +538,11 @@ internal static class Program
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
     private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetLayeredWindowAttributes(IntPtr hWnd, uint crKey, byte bAlpha, uint dwFlags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetLayeredWindowAttributes(IntPtr hWnd, out uint pcrKey, out byte pbAlpha, out uint pdwFlags);
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,

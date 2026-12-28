@@ -44,6 +44,8 @@ public sealed class DockViewModel : ObservableObject
     private bool _bluetoothSupported;
     private bool _bluetoothOn;
     private int _bluetoothConnectedCount;
+    private bool _compactApps;
+    private double _appCompactScale = 1.0;
 
     public DockViewModel(AppSettings settings, ThemeEngine theme, WindowTracker tracker, SystemMonitor monitor)
     {
@@ -408,6 +410,72 @@ public sealed class DockViewModel : ObservableObject
         }
     }
 
+    /// <summary>Vero quando la barra stringe le app e nasconde le icone fissate chiuse per lasciare spazio alle app aperte.</summary>
+    public bool CompactApps => _compactApps;
+
+    /// <summary>Scala applicata solo a slot e icona delle app quando la barra è stretta (1 = misure normali).</summary>
+    public double AppCompactScale => _appCompactScale;
+
+    /// <summary>Slot delle app nella barra, ridotto solo quando lo spazio non basta.</summary>
+    public double AppItemSize => Math.Round(Math.Max(23, ItemSize * _appCompactScale));
+
+    /// <summary>Icona delle app, sempre dentro il proprio slot e mai sotto 16 px.</summary>
+    public double AppIconSize =>
+        Math.Round(Math.Min(IconSize, Math.Max(16, AppItemSize - IndicatorLane - 2)));
+
+    public Thickness AppItemMargin
+    {
+        get
+        {
+            double total = Math.Max(0, Math.Round(Settings.ItemSpacing * _appCompactScale));
+            double left = Math.Round(total / 2);
+            return new Thickness(left, 0, total - left, 0);
+        }
+    }
+
+    public double AppItemRadiusValue => Math.Round(Math.Min(AppItemSize * 0.28, 12));
+    public CornerRadius AppItemRadius => new(AppItemRadiusValue);
+
+    /// <summary>
+    /// La barra decide quando stringere le app: qui si aggiornano in un colpo
+    /// solo modalità e scala, così il layout viene rimisurato con le misure vere.
+    /// </summary>
+    public void SetAppCompactLayout(bool compact, double scale)
+    {
+        scale = Math.Clamp(scale, 0.5, 1.0);
+        if (Math.Abs(scale - 1.0) < 0.01)
+            scale = 1.0;
+
+        bool compactChanged = _compactApps != compact;
+        bool scaleChanged = Math.Abs(_appCompactScale - scale) > 0.005;
+        if (!compactChanged && !scaleChanged)
+            return;
+
+        _compactApps = compact;
+        _appCompactScale = scale;
+        if (scaleChanged)
+            RaiseAppMetrics();
+        if (compactChanged)
+            RefreshItems();
+    }
+
+    private void RaiseAppMetrics()
+    {
+        OnPropertyChanged(nameof(CompactApps));
+        OnPropertyChanged(nameof(AppCompactScale));
+        OnPropertyChanged(nameof(AppItemSize));
+        OnPropertyChanged(nameof(AppIconSize));
+        OnPropertyChanged(nameof(AppItemMargin));
+        OnPropertyChanged(nameof(AppItemRadiusValue));
+        OnPropertyChanged(nameof(AppItemRadius));
+        double icon = AppIconSize;
+        foreach (DockItemViewModel item in Items)
+            item.SetVisualIconSize(icon);
+    }
+
+    /// <summary>App di prova per il selftest: non entrano mai nel tracker reale.</summary>
+    internal List<AppGroup> SyntheticGroupsForTest { get; } = new();
+
     /// <summary>
     /// Raggio della lastra. Una taskbar a tutta larghezza usa gli angoli di
     /// Windows 11 (16 px, 18 con le finiture semplici); una dock flottante
@@ -548,6 +616,13 @@ public sealed class DockViewModel : ObservableObject
         OnPropertyChanged(nameof(ItemMargin));
         OnPropertyChanged(nameof(ItemRadiusValue));
         OnPropertyChanged(nameof(ItemRadius));
+        OnPropertyChanged(nameof(CompactApps));
+        OnPropertyChanged(nameof(AppCompactScale));
+        OnPropertyChanged(nameof(AppItemSize));
+        OnPropertyChanged(nameof(AppIconSize));
+        OnPropertyChanged(nameof(AppItemMargin));
+        OnPropertyChanged(nameof(AppItemRadiusValue));
+        OnPropertyChanged(nameof(AppItemRadius));
         OnPropertyChanged(nameof(SeparatorHeight));
         OnPropertyChanged(nameof(SeparatorMargin));
         OnPropertyChanged(nameof(ActionButtonSize));
@@ -559,7 +634,7 @@ public sealed class DockViewModel : ObservableObject
         OnPropertyChanged(nameof(IslandSlotWidth));
         OnPropertyChanged(nameof(IslandSlotMargin));
 
-        double icon = IconSize;
+        double icon = AppIconSize;
         foreach (DockItemViewModel item in Items)
             item.SetVisualIconSize(icon);
     }
@@ -757,6 +832,11 @@ public sealed class DockViewModel : ObservableObject
     public void RefreshItems()
     {
         List<AppGroup> groups = Tracker.Groups.ToList();
+        foreach (AppGroup extra in SyntheticGroupsForTest)
+        {
+            if (!groups.Any(g => string.Equals(g.ExePath, extra.ExePath, StringComparison.OrdinalIgnoreCase)))
+                groups.Add(extra);
+        }
         var usedGroups = new HashSet<AppGroup>();
         var specs = new List<(string Key, DockItemViewModel? Existing, PinSpec? Pin, AppGroup? Group)>();
 
@@ -779,6 +859,12 @@ public sealed class DockViewModel : ObservableObject
 
                 if (match is not null)
                     usedGroups.Add(match);
+
+                // Su barre strette le app aperte hanno la precedenza: le
+                // fissate chiuse spariscono finché c'è almeno un'app aperta e
+                // tornano appena la barra ha di nuovo spazio.
+                if (_compactApps && Settings.ShowRunning && match is null && groups.Count > 0)
+                    continue;
 
                 specs.Add(("pin:" + pin.Path, Items.FirstOrDefault(i => i.Key == "pin:" + pin.Path), pin, match));
             }
@@ -875,7 +961,7 @@ public sealed class DockViewModel : ObservableObject
                     Settings,
                     spec.Pin.Path, spec.Pin.Name, spec.Pin.Target, spec.Group, spec.Existing?.Icon)
                 : DockItemViewModel.CreateRunning(Settings, spec.Group!);
-            item.SetVisualIconSize(IconSize);
+            item.SetVisualIconSize(AppIconSize);
             desired.Add(item);
         }
 
@@ -924,7 +1010,7 @@ public sealed class DockViewModel : ObservableObject
         {
             DockItemViewModel item = Items[i];
             item.UpdateGroup(specs[i].Group);
-            item.SetVisualIconSize(IconSize);
+            item.SetVisualIconSize(AppIconSize);
             if (item.Icon is null)
                 item.Icon = FindCachedIcon(item);
             if (item.Icon is null)

@@ -158,9 +158,9 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Button Style="{StaticResource DockAppButton}"
-                                            Width="{Binding DataContext.ItemSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                            Height="{Binding DataContext.ItemSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                            Margin="{Binding DataContext.ItemMargin, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            Width="{Binding DataContext.AppItemSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            Height="{Binding DataContext.AppItemSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            Margin="{Binding DataContext.AppItemMargin, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                             Click="OnItemClick" MouseRightButtonUp="OnItemRightClick"
                                             PreviewMouseDown="OnItemMiddleDown"
                                             MouseEnter="OnDockItemEnter" MouseLeave="OnDockItemLeave"
@@ -177,7 +177,7 @@
 
                                             <!-- App attiva: piastra tonale dell'accento. -->
                                             <Border x:Name="ActivePlate" Grid.RowSpan="2"
-                                                    CornerRadius="{Binding DataContext.ItemRadius, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CornerRadius="{Binding DataContext.AppItemRadius, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                     Background="{DynamicResource C.PrimaryContainer}" Opacity="0" />
 
                                             <Border Grid.Row="0" Margin="1"
@@ -187,8 +187,8 @@
                                                     Visibility="{Binding IconPlateVisibility}" />
 
                                             <Border x:Name="IconShell" Grid.Row="0"
-                                                    Width="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                    Height="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    Width="{Binding DataContext.AppIconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    Height="{Binding DataContext.AppIconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                     HorizontalAlignment="Center" VerticalAlignment="Center"
                                                     CornerRadius="{Binding IconCornerRadius}"
                                                     Background="Transparent" Padding="0"

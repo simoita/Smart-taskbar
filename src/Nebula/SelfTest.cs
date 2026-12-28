@@ -343,11 +343,74 @@ public partial class App
             NativeMethods.SetWindowLongPtr(fsHandle, NativeMethods.GWL_STYLE,
                 (IntPtr)(fsStyle | NativeMethods.WS_MAXIMIZE));
             bool maximizedExcluded = !WindowTracker.LooksLikeFullscreenWindow(fsHandle, fsBounds);
+            // Anche una finestra massimizzata senza barra del titolo (app con
+            // cornice personalizzata) non è schermo intero.
+            NativeMethods.SetWindowLongPtr(fsHandle, NativeMethods.GWL_STYLE,
+                (IntPtr)((fsStyle & ~NativeMethods.WS_CAPTION) | NativeMethods.WS_MAXIMIZE));
+            bool borderlessMaximizedExcluded = !WindowTracker.LooksLikeFullscreenWindow(fsHandle, fsBounds);
             NativeMethods.SetWindowLongPtr(fsHandle, NativeMethods.GWL_STYLE, (IntPtr)fsStyle);
+
+            // Un player senza cornice che copre tutto il monitor invece è
+            // schermo intero e deve far entrare la barra in auto-hide.
+            fsProbe.FormBorderStyle = Forms.FormBorderStyle.None;
+            fsProbe.StartPosition = Forms.FormStartPosition.Manual;
+            fsProbe.Bounds = screen.Bounds;
+            Forms.Application.DoEvents();
+            IntPtr borderlessHandle = fsProbe.Handle;
+            bool borderlessFullscreen = WindowTracker.LooksLikeFullscreenWindow(borderlessHandle, screen.Bounds);
             fsProbe.Close();
             Add(checks, "fullscreen.maximized_excluded",
-                normalCoversIsFullscreen && maximizedExcluded,
-                $"cover={normalCoversIsFullscreen}; maximizedExcluded={maximizedExcluded}; style=0x{fsStyle:X}");
+                normalCoversIsFullscreen && maximizedExcluded && borderlessMaximizedExcluded && borderlessFullscreen,
+                $"cover={normalCoversIsFullscreen}; maximizedExcluded={maximizedExcluded}; " +
+                $"borderlessMaximizedExcluded={borderlessMaximizedExcluded}; " +
+                $"borderlessFullscreen={borderlessFullscreen}; style=0x{fsStyle:X}");
+
+            // Regole di visibilità: in schermo intero la barra resta se il
+            // puntatore è sulla barra o sul bordo, se c'è un menu/anteprima
+            // aperto o durante il tempo di grazia; si richiude solo quando il
+            // puntatore è altrove e il tempo di grazia è finito.
+            bool hideAway = DockWindow.ShouldHideDock(true, false, false, false, false, 0, 2000);
+            bool stayInside = !DockWindow.ShouldHideDock(true, false, true, false, false, 0, 2000);
+            bool stayEdge = !DockWindow.ShouldHideDock(true, false, false, true, false, 0, 2000);
+            bool stayGrace = !DockWindow.ShouldHideDock(true, false, false, false, false, 1900, 2000);
+            bool stayInteracting = !DockWindow.ShouldHideDock(true, false, false, false, true, 0, 2000);
+            bool stayNoAutoHide = !DockWindow.ShouldHideDock(false, false, false, false, false, 0, 2000);
+            bool hideByUser = DockWindow.ShouldHideDock(false, true, false, false, false, 0, 2000);
+            Add(checks, "fullscreen.visibility_rules",
+                hideAway && stayInside && stayEdge && stayGrace && stayInteracting && stayNoAutoHide && hideByUser,
+                $"away={hideAway}; inside={stayInside}; edge={stayEdge}; grace={stayGrace}; " +
+                $"interacting={stayInteracting}; noAutoHide={stayNoAutoHide}; userHidden={hideByUser}");
+
+            // La barra che ricompare sul bordo in schermo intero deve tornare
+            // sopra una finestra topmost, altrimenti il puntatore la attraversa
+            // e non è cliccabile.
+            var topmostProbe = new Forms.Form
+            {
+                FormBorderStyle = Forms.FormBorderStyle.None,
+                ShowInTaskbar = false,
+                StartPosition = Forms.FormStartPosition.Manual,
+                Bounds = screen.Bounds,
+                TopMost = true
+            };
+            try
+            {
+                topmostProbe.Show();
+                Forms.Application.DoEvents();
+                dock.HideDock();
+                await Task.Delay(120);
+                dock.ShowDock();
+                await Task.Delay(180);
+                int revealDockZ = ZOrderIndex(new WindowInteropHelper(dock).Handle);
+                int probeZ = ZOrderIndex(topmostProbe.Handle);
+                bool revealOnTop = !dock.IsHidden && dock.IsVisible &&
+                                   revealDockZ >= 0 && probeZ >= 0 && revealDockZ < probeZ;
+                Add(checks, "fullscreen.reveal_above_topmost", revealOnTop,
+                    $"hidden={dock.IsHidden}; visible={dock.IsVisible}; dockZ={revealDockZ}; probeZ={probeZ}");
+            }
+            finally
+            {
+                topmostProbe.Close();
+            }
 
             // 4-bis. Su una barra più stretta del contenuto le zone si restringono
             // e scorrono al proprio interno: mai fuori dalla riga né sovrapposte.
@@ -357,6 +420,32 @@ public partial class App
                 Add(checks, $"dock.narrow_{narrow:0}", narrowPass, narrowDetail);
             }
             await Task.Delay(250);
+
+            // Su schermi piccoli le app aperte restano tutte visibili: la barra
+            // stringe le icone e mette da parte le fissate chiuse, invece di
+            // spingere le app aperte fuori dallo scorrimento.
+            var savedPinsForCompact = settings.PinnedPaths.ToList();
+            settings.PinnedPaths.AddRange(new[] { @"C:\NebulaTest\Fissa1.exe", @"C:\NebulaTest\Fissa2.exe" });
+            for (int index = 0; index < 6; index++)
+            {
+                dockVm.SyntheticGroupsForTest.Add(new AppGroup
+                {
+                    ExePath = $"C:\\NebulaTest\\Aperta{index}.exe",
+                    Name = $"Aperta {index}"
+                });
+            }
+            dockVm.RefreshItems();
+            await Task.Delay(220);
+            foreach (double narrow in new[] { 1024.0, 820.0, 620.0, 480.0 })
+            {
+                (bool appsPass, string appsDetail) = dock.CheckOpenAppsFitAtWidth(narrow);
+                Add(checks, $"dock.open_apps_{narrow:0}", appsPass, appsDetail);
+            }
+            dockVm.SyntheticGroupsForTest.Clear();
+            settings.PinnedPaths.Clear();
+            settings.PinnedPaths.AddRange(savedPinsForCompact);
+            dockVm.RefreshItems();
+            await Task.Delay(220);
 
             // 4-ter. Zone separate (pillole): stesso vincolo, nessuna sovrapposizione
             // né uscita dallo schermo; l'ingrandimento dei widget si spegne quando
@@ -1899,6 +1988,9 @@ public partial class App
             int restoredBottom = WorkArea().Bottom;
             Add(checks, "shutdown.native_visible", restoredVisible,
                 $"AnyTrayVisible={restoredVisible}");
+            bool restoredClean = NativeTaskbarController.AllTraysRestored();
+            Add(checks, "shutdown.native_not_ghosted", restoredClean,
+                $"visible={restoredVisible}; AllTraysGhosted={NativeTaskbarController.AllTraysGhosted()}; AllTraysRestored={restoredClean}");
             Add(checks, "shutdown.work_area_restored", Math.Abs(restoredBottom - originalWorkBottom) <= 5,
                 $"workAreaBottom={restoredBottom}; expected={originalWorkBottom}");
             Add(checks, "shutdown.appbar_released", dock is null || !dock.IsAppBarRegistered,
