@@ -34,7 +34,8 @@ public sealed class DockViewModel : ObservableObject
     private Brush _strokeBrush = Brushes.Transparent;
     private Brush _glowBrush = Brushes.Transparent;
     private int _widgetSensorTick;
-    private readonly WirelessPanelService _wireless = new();
+    private WirelessPanelService? _wireless;
+    private MediaSessionMonitor? _media;
     private bool _wirelessRefreshing;
     private int _wirelessTick;
     private bool _wifiSupported;
@@ -53,7 +54,6 @@ public sealed class DockViewModel : ObservableObject
         Theme = theme;
         Tracker = tracker;
         Monitor = monitor;
-        Media = new MediaSessionMonitor();
         // Volume and brightness are read lazily: only a bar that actually has
         // those widgets pays for the COM/DDC calls.
         Controls = new QuickControls(false);
@@ -67,7 +67,7 @@ public sealed class DockViewModel : ObservableObject
             Monitor.Update();
             RefreshWidgetSensors();
             UpdateTaskbarWidgetValues();
-            if (++_wirelessTick % 3 == 0)
+            if (NeedsWirelessStatus && ++_wirelessTick % 3 == 0)
                 _ = RefreshWirelessStatusAsync();
         };
 
@@ -80,18 +80,36 @@ public sealed class DockViewModel : ObservableObject
         UpdateClock();
         RefreshTaskbarWidgets();
         RefreshDockButtons();
-        Media.Changed += UpdateTaskbarWidgetValues;
-        Media.Start();
         _clockTimer.Start();
         _monitorTimer.Start();
-        _ = RefreshWirelessStatusAsync();
+        EnsureWirelessStatus();
     }
 
     public AppSettings Settings { get; }
     public ThemeEngine Theme { get; }
     public WindowTracker Tracker { get; }
     public SystemMonitor Monitor { get; }
-    public MediaSessionMonitor Media { get; }
+
+    /// <summary>
+    /// La sessione multimediale (WinRT) si apre alla prima lettura: un widget
+    /// media o i controlli rapidi la chiedono davvero, una barra senza di loro
+    /// non paga il caricamento delle proiezioni WinRT all'avvio.
+    /// </summary>
+    public MediaSessionMonitor Media
+    {
+        get
+        {
+            if (_media is null)
+            {
+                _media = new MediaSessionMonitor();
+                _media.Changed += UpdateTaskbarWidgetValues;
+            }
+
+            _media.Start();
+            return _media;
+        }
+    }
+
     public QuickControls Controls { get; }
 
     public ObservableCollection<DockItemViewModel> Items { get; } = new();
@@ -109,6 +127,17 @@ public sealed class DockViewModel : ObservableObject
     /// <summary>Rilegge subito radio e connessioni (dopo un cambio dal pannello Rete).</summary>
     public void RefreshWirelessStatus() => _ = RefreshWirelessStatusAsync();
 
+    /// <summary>I widget o i pulsanti wireless chiedono lo stato WinRT: senza di loro non serve.</summary>
+    private bool NeedsWirelessStatus =>
+        HasWidget("wifi") || HasWidget("bluetooth") || HasWidget("network") ||
+        DockButtons.Any(button => button.Id is "wifi" or "bluetooth" or "network");
+
+    private void EnsureWirelessStatus()
+    {
+        if (NeedsWirelessStatus)
+            _ = RefreshWirelessStatusAsync();
+    }
+
     private async Task RefreshWirelessStatusAsync()
     {
         if (_wirelessRefreshing)
@@ -117,14 +146,15 @@ public sealed class DockViewModel : ObservableObject
         _wirelessRefreshing = true;
         try
         {
-            RadioStateInfo wifi = await _wireless.GetWifiStateAsync().ConfigureAwait(true);
-            RadioStateInfo bluetooth = await _wireless.GetBluetoothStateAsync().ConfigureAwait(true);
+            WirelessPanelService wireless = _wireless ??= new WirelessPanelService();
+            RadioStateInfo wifi = await wireless.GetWifiStateAsync().ConfigureAwait(true);
+            RadioStateInfo bluetooth = await wireless.GetBluetoothStateAsync().ConfigureAwait(true);
             string? ssid = WirelessPanelService.TryGetConnectedSsid();
             bool wifiConnected = wifi.Supported && wifi.On &&
                                  (!string.IsNullOrWhiteSpace(ssid) ||
                                   (Monitor.NetworkAvailable && Monitor.NetworkKind == "wifi"));
             int bluetoothConnected = bluetooth.Supported && bluetooth.On
-                ? await _wireless.GetConnectedBluetoothCountAsync().ConfigureAwait(true)
+                ? await wireless.GetConnectedBluetoothCountAsync().ConfigureAwait(true)
                 : 0;
 
             _wifiSupported = wifi.Supported;
@@ -700,6 +730,7 @@ public sealed class DockViewModel : ObservableObject
 
         UpdateTaskbarWidgetValues();
         RefreshWidgetSensors(force: true);
+        EnsureWirelessStatus();
     }
 
     /// <summary>
@@ -722,6 +753,7 @@ public sealed class DockViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(DockButtonsVisibility));
+        EnsureWirelessStatus();
     }
 
     /// <summary>

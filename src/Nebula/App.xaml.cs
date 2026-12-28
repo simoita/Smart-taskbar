@@ -110,6 +110,11 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // La barra è una superficie piccola e quasi ferma: il rendering software
+        // evita le superfici e gli heap della pipeline grafica D3D, che pesano
+        // decine di MB di memoria privata.
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+
         // Menu, popup e pannelli devono aprirsi sopra le finestre topmost
         // (dock, tab bar, capsula), non sotto.
         ZOrder.Install();
