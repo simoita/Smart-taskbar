@@ -434,11 +434,8 @@ public sealed class NativeTaskbarController
         if (!IsApplied || !_canHide || hwnd == IntPtr.Zero)
             return;
 
-        var name = new StringBuilder(64);
-        NativeMethods.GetClassName(hwnd, name, name.Capacity);
-        string className = name.ToString();
-        if (!string.Equals(className, "Shell_TrayWnd", StringComparison.Ordinal) &&
-            !string.Equals(className, "Shell_SecondaryTrayWnd", StringComparison.Ordinal))
+        if (!HasClassName(hwnd, "Shell_TrayWnd") &&
+            !HasClassName(hwnd, "Shell_SecondaryTrayWnd"))
             return;
 
         // La finestra Shell_TrayWnd di Nebula non è la taskbar di Explorer.
@@ -755,9 +752,7 @@ public sealed class NativeTaskbarController
         {
             NativeMethods.EnumWindows((hwnd, _) =>
             {
-                var name = new StringBuilder(64);
-                if (NativeMethods.GetClassName(hwnd, name, name.Capacity) == 0 ||
-                    !string.Equals(name.ToString(), "Shell_TrayWnd", StringComparison.Ordinal))
+                if (!HasClassName(hwnd, "Shell_TrayWnd"))
                     return true;
 
                 NativeMethods.GetWindowThreadProcessId(hwnd, out uint pid);
@@ -810,15 +805,34 @@ public sealed class NativeTaskbarController
 
         NativeMethods.EnumWindows((handle, _) =>
         {
-            var name = new StringBuilder(64);
-            NativeMethods.GetClassName(handle, name, name.Capacity);
-            if (string.Equals(name.ToString(), "Shell_SecondaryTrayWnd", StringComparison.Ordinal))
+            if (HasClassName(handle, "Shell_SecondaryTrayWnd"))
                 handles.Add(handle);
             return true;
         }, IntPtr.Zero);
 
         return handles;
     }
+
+    /// <summary>
+    /// Confronta il nome della classe della finestra senza costruire una
+    /// stringa: la guardia lo chiama su ogni finestra di primo livello a ogni
+    /// tick, e centinaia di stringhe al secondo erano solo rifiuti per il GC.
+    /// </summary>
+    private static unsafe bool HasClassName(IntPtr hwnd, ReadOnlySpan<char> expected)
+    {
+        Span<char> buffer = stackalloc char[64];
+        fixed (char* pointer = buffer)
+        {
+            int length = GetClassNameW(hwnd, pointer, buffer.Length);
+            if (length <= 0 || length > expected.Length)
+                return false;
+
+            return buffer.Slice(0, length).SequenceEqual(expected);
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetClassNameW", SetLastError = true)]
+    private static extern unsafe int GetClassNameW(IntPtr hWnd, char* lpClassName, int nMaxCount);
 
     private static void TryDelete(string path)
     {

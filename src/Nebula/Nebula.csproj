@@ -30,7 +30,14 @@
   <ItemGroup>
     <!-- Il GC compatta e restituisce prima la memoria gestita in eccesso, così
          una barra ferma non tiene il picco dell'avvio (catalogo, indici). -->
-    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
+    <!-- Nessun thread GC in background: su una superficie quasi ferma il suo
+         heap e il suo stack sono memoria privata che non serve. -->
+    <RuntimeHostConfigurationOption Include="System.GC.Concurrent" Value="false" />
+    <!-- Il JIT a livelli tiene in memoria privata le copie quick e instrumentate
+         dei metodi già compilati; la barra usa pochi percorsi e cambia poco,
+         quindi la compilazione ottimizzata una volta sola occupa meno. -->
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation" Value="false" />
   </ItemGroup>
 
   <PropertyGroup>

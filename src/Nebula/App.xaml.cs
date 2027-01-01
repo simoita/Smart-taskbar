@@ -54,8 +54,16 @@ public partial class App : Application
     public SystemMonitor Monitor { get; private set; } = null!;
     public AppCatalog Catalog { get; private set; } = null!;
     public FileSearchService Files { get; private set; } = null!;
-    public ActivityCenter Activities { get; private set; } = null!;
-    public FileShelf Shelf { get; private set; } = null!;
+    private ActivityCenter? _activities;
+    private FileShelf? _shelf;
+
+    /// <summary>
+    /// Il monitor delle attività (watcher delle cartelle, elenco processi e
+    /// sessioni audio) si costruisce solo quando la capsula lo chiede: una
+    /// barra senza capsula non deve pagarne la memoria e il lavoro continuo.
+    /// </summary>
+    public ActivityCenter Activities => _activities ??= new ActivityCenter(_store.Settings);
+    public FileShelf Shelf => _shelf ??= new FileShelf(Activities);
     public NativeTaskbarController Taskbar { get; private set; } = null!;
     public TaskbarTrayHost TrayHost { get; private set; } = null!;
     public TabGroupService Tabs => _tabs!;
@@ -272,8 +280,6 @@ public partial class App : Application
         // pesavano decine di MB di oggetti e stringhe per tutta la sessione.
         Catalog = new AppCatalog();
         Files = new FileSearchService();
-        Activities = new ActivityCenter(_store.Settings);
-        Shelf = new FileShelf(Activities);
         Taskbar = new NativeTaskbarController();
         Taskbar.ProtectionLost += OnTaskbarProtectionLost;
         Dock = new DockViewModel(_store.Settings, Theme, Tracker, Monitor);
@@ -387,7 +393,7 @@ public partial class App : Application
         ScheduleTrim(6000, "startup");
         _idleTrimTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromSeconds(60)
+            Interval = TimeSpan.FromSeconds(30)
         };
         _idleTrimTimer.Tick += (_, _) => TrimWorkingSet("periodic");
         _idleTrimTimer.Start();
@@ -1932,8 +1938,8 @@ public partial class App : Application
         _startPanel = null;
         _winKeyHook?.Dispose();
         _winKeyHook = null;
-        Activities?.Dispose();
-        Shelf?.Dispose();
+        _activities?.Dispose();
+        _shelf?.Dispose();
         _settingsWindow?.Close();
         _updatePrompt?.Close();
         _updateFailure?.Close();
@@ -1975,7 +1981,7 @@ public partial class App : Application
         Tracker?.Dispose();
         _winKeyHook?.Dispose();
         _winKeyHook = null;
-        Activities?.Dispose();
+        _activities?.Dispose();
         _store?.Dispose();
         _trackerTimer?.Stop();
 

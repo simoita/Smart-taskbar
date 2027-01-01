@@ -465,17 +465,18 @@ public sealed class WindowTracker
                 if (pid == (uint)_ownPid)
                     return true;
 
+                // Prima il controllo geometrico, che non alloca: il nome della
+                // classe serve solo alle finestre che coprono davvero lo schermo
+                // (desktop e taskbar), non a ogni finestra visibile a ogni tick.
+                if (!LooksLikeFullscreenWindow(hwnd, bounds))
+                    return true;
+
                 string cls = ReadClass(hwnd);
                 if (ShellOnlyClasses.Contains(cls, StringComparer.Ordinal))
                     return true;
 
-                if (LooksLikeFullscreenWindow(hwnd, bounds))
-                {
-                    found = true;
-                    return false;
-                }
-
-                return true;
+                found = true;
+                return false;
             }, IntPtr.Zero);
         }
         catch
